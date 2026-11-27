@@ -128,7 +128,13 @@ function findB64(x,d=0){if(d>6||x==null)return null;if(typeof x==='string'){cons
   if(typeof x==='object'){for(const k of Object.keys(x)){const r=findB64(x[k],d+1);if(r)return r}}return null}
 const asObj=p=>{if(typeof p==='string'){try{return JSON.parse(p)}catch{return{}}}return p||{}};
 let MCP=null;
-async function search(q){const r=await MCP.callTool(SERVER,'search_files',{query:q,excludeContentSnippets:true,pageSize:60});return asObj(r.payload).files||[]}
+async function search(q,pages=1){let out=[],tok;for(let i=0;i<pages;i++){const r=asObj((await MCP.callTool(SERVER,'search_files',{query:q,excludeContentSnippets:true,pageSize:100,...(tok?{pageToken:tok}:{})})).payload);out=out.concat(r.files||[]);tok=r.nextPageToken;if(!tok)break}return out}
+// Planilla real de un proyecto: "PRY-xxxx <Proyecto>.xlsx". Se descartan los respaldos ("..._AAAA-MM-DD_....xlsx") y lo que esté en carpetas "Respaldos".
+const PRY_RE=/^(PRY-\d{4}) .+\.xlsx$/,RESP_RE=/_\d{4}-\d{2}-\d{2}/;
+const esPRY=(f,resp)=>PRY_RE.test(String(f.title))&&!RESP_RE.test(String(f.title))&&!(f.parentId&&resp.has(f.parentId))&&!(f.parents||[]).some(p=>resp.has(p));
+async function pryFiles(){let resp=new Set();try{resp=new Set((await search("title = 'Respaldos' and mimeType = 'application/vnd.google-apps.folder' and trashed = false")).map(f=>f.id))}catch(e){}
+  const q="title contains 'PRY-0' and trashed = false"+[...resp].map(id=>` and parentId != '${id}'`).join('');
+  return(await search(q,5)).filter(f=>esPRY(f,resp))}
 async function dl(f){const r=await MCP.callTool(SERVER,'download_file_content',{fileId:f.id});const b=findB64(r);if(!b)throw{code:'no_binary'};return XLSX.read(b,{type:'base64',cellDates:true})}
 const newest=fs=>fs.slice().sort((a,b)=>String(b.modifiedTime).localeCompare(String(a.modifiedTime)))[0];
 async function byTitle(t){return newest((await search(`title = '${t}' and trashed = false`)).filter(f=>f.mimeType===XMIME))}
@@ -163,7 +169,7 @@ async function boot(){
   setStatus('Buscando planillas SIGPER en tu Google Drive…',true);
   try{
     MCP=await claude.use('mcp');if(!MCP)throw{code:'no_mcp'};
-    const[fF,fE,fR,pry]=await Promise.all([byTitle('SIGPER_Finanzas.xlsx'),byTitle('SIGPER_Equipos.xlsx'),byTitle('SIGPER_Remuneraciones.xlsx'),search("title contains 'PRY-0' and trashed = false")]);
+    const[fF,fE,fR,pry]=await Promise.all([byTitle('SIGPER_Finanzas.xlsx'),byTitle('SIGPER_Equipos.xlsx'),byTitle('SIGPER_Remuneraciones.xlsx'),pryFiles()]);
     if(!fF)throw{code:'no_file'};SRC.files={fF,fE,fR};
     setStatus('Leyendo Finanzas, Equipos y Remuneraciones…',true);
     const[wF,wE,wR]=await Promise.all([dl(fF),fE?dl(fE):null,fR?dl(fR).catch(()=>null):null]);
@@ -173,7 +179,7 @@ async function boot(){
       EQ.hor=table(grid(wE,'Horómetros'),['Fecha','Patente','Lectura']).map(r=>({f:toDate(pick(r,'Fecha')),id:pick(r,'ID_EQ'),l:num(pick(r,'Lectura'))})).filter(r=>r.f&&r.id&&r.l!=null);
       EQ.det=table(grid(wE,'Detenciones'),['Patente','Desde','Hasta']);EQ.comb=table(grid(wE,'Combustible'),['Fecha','ID_PRY','Patente'])}
     if(wR){SRC.remuAsig=table(grid(wR,'Asignación'),['ID_EMP','ID_PRY']);SRC.fichas=table(grid(wR,'Fichas'),['ID_EMP','Nombre'])}
-    const pfiles={};for(const f of pry){const m=String(f.title).match(/^(PRY-\d{4}) .+\.xlsx$/);if(m&&f.mimeType===XMIME)(pfiles[m[1]]=pfiles[m[1]]||[]).push(f)}
+    const pfiles={};for(const f of pry){const m=String(f.title).match(PRY_RE);if(m&&f.mimeType===XMIME)(pfiles[m[1]]=pfiles[m[1]]||[]).push(f)}
     OBRAS=maes.filter(r=>/^PRY-\d{4}$/.test(String(pick(r,'ID_PRY')))&&!['PRY-0000','PRY-0099'].includes(pick(r,'ID_PRY'))&&!OCULTOS.test(norm(pick(r,'Estado')))).map(r=>{
       const id=pick(r,'ID_PRY'),esc0=ESCENA[norm(pick(r,'Tipo de escena'))],estado=String(pick(r,'Estado')||'Sin estado');
       const lat=num(pick(r,'Latitud')),com=String(pick(r,'Comuna')||'');
