@@ -122,6 +122,8 @@ const OCULTOS=/^(perdido|cerrado|fusionado|permanente)/;
 const UMBRAL_COPEC=300000;
 /* Días desde el envío de una propuesta sin respuesta que la marcan en rojo. */
 const DIAS_ENVIO=7;
+/* Documentos de equipos y acreditaciones: "por vencer" si vencen en esta cantidad de días o menos. */
+const DIAS_AVISO=30;
 const mm=v=>v==null||isNaN(v)?'—':Math.abs(v)>=1e6?'$'+(v/1e6).toLocaleString('es-CL',{maximumFractionDigits:1})+' M':clp(v);
 const corto=(s,n=28)=>{s=String(s||'');return s.length>n?s.slice(0,n-1)+'…':s};
 const enDias=d=>d===0?'hoy':d===1?'mañana':`en ${d} días`;
@@ -155,13 +157,21 @@ let SRC={},EQ={};
 function eqTipo(t){t=norm(t);return/tolva/.test(t)?'tolva':/retro/.test(t)?'retro':/excavadora/.test(t)?'excavadora':/mixer/.test(t)?'mixer':/pluma|grua/.test(t)?'pluma':'camioneta'}
 function horasMes(idq){const rs=EQ.hor.filter(r=>r.id===idq).sort((a,b)=>a.f-b.f);const m0=new Date(today.getFullYear(),today.getMonth(),1);
   const prev=rs.filter(r=>r.f<m0).pop(),inm=rs.filter(r=>r.f>=m0);if(!inm.length)return{hrs:0,last:prev||null};const base=prev||inm[0],last=inm[inm.length-1];return{hrs:last.l-base.l,last}}
+/* Vigencia de documentos (tbl_Documentos de Equipos y tbl_Acreditaciones de Remuneraciones): se usa la fila con Vence más reciente
+   por dueño y documento, y el estado se calcula contra hoy (la columna Estado solo se actualiza al guardar el Excel). */
+function vigencia(rows,dueno){const m={};rows.forEach(r=>{const k=dueno(r);if(!k)return;const kk=k+'|'+norm(pick(r,'Documento')),v=toDate(pick(r,'Vence')),p=m[kk];if(!p||(v&&(!p.v||v>p.v)))m[kk]={r,v,k}});
+  return Object.values(m).map(({r,v,k})=>{const d=v?Math.round((v-today)/DAY):null;return{k,r,doc:String(pick(r,'Documento')||'Documento'),v,d,est:d==null?'sin':d<0?'venc':d<=DIAS_AVISO?'pronto':'ok'}})}
+const docTxt=x=>x.est==='venc'?`vencido hace ${-x.d} d`:x.est==='pronto'?(x.d===0?'vence hoy':`vence en ${x.d} d`):x.est==='sin'?'sin fecha':'vigente';
+const docCls=x=>x.est==='venc'?'c-bad':x.est==='pronto'?'c-warn':x.est==='sin'?'c-info':'c-ok';
+const peor=ds=>ds.some(x=>x.est==='venc')?'venc':ds.some(x=>x.est==='pronto')?'pronto':null;
 function equiposDe(id){
   return EQ.asig.filter(a=>pick(a,'ID_PRY')===id&&(!toDate(pick(a,'Hasta'))||toDate(pick(a,'Hasta'))>=today)).map(a=>{
     const eid=pick(a,'ID_EQ'),c=EQ.cat.find(x=>pick(x,'ID_EQ')===eid)||{},pat=pick(c,'Patente')||pick(a,'Patente')||eid;
     const det=EQ.det.find(d=>pick(d,'ID_EQ')===eid&&toDate(pick(d,'Desde'))&&toDate(pick(d,'Desde'))<=new Date()&&(!toDate(pick(d,'Hasta'))||toDate(pick(d,'Hasta'))>new Date()));
     const estTxt=det?'Detenido':String(pick(c,'Estado')||'Sin estado');const med=norm(pick(c,'Medidor'));const h=horasMes(eid);
     const carga=EQ.comb.filter(r=>norm(pick(r,'Patente'))===norm(pat)&&toDate(pick(r,'Fecha'))).sort((x,y)=>pick(y,'Fecha')-pick(x,'Fecha'))[0];
-    return{t:eqTipo(pick(c,'Tipo')),tipoN:pick(c,'Tipo')||'Equipo',pat,eid,est:det?'Detenido':'Operativo',estTxt,det,prov:pick(c,'Proveedor'),
+    const docs=(EQ.docs||[]).filter(x=>(eid&&pick(x.r,'ID_EQ')===eid)||norm(pick(x.r,'Patente'))===norm(pat)).sort((a,b)=>(a.d??1e9)-(b.d??1e9));
+    return{t:eqTipo(pick(c,'Tipo')),tipoN:pick(c,'Tipo')||'Equipo',pat,eid,est:det?'Detenido':'Operativo',estTxt,det,prov:pick(c,'Proveedor'),docs,docMal:peor(docs),
       hrs:med==='horas'?h.hrs:null,min:num(pick(c,'Mínimo h/mes')),ult:h.last,med,ch:carga?pick(carga,'Chofer'):'—',desde:toDate(pick(a,'Desde'))}})}
 function personalDe(id){return(SRC.remuAsig||[]).filter(a=>pick(a,'ID_PRY')===id&&(!toDate(pick(a,'Hasta'))||toDate(pick(a,'Hasta'))>=today)).map(a=>{
   const f=(SRC.fichas||[]).find(x=>pick(x,'ID_EMP')===pick(a,'ID_EMP'))||{};const cargo=String(pick(f,'Cargo')||'');
@@ -210,8 +220,10 @@ async function boot(){
     EQ={cat:[],asig:[],hor:[],det:[],comb:[]};
     if(wE){EQ.cat=table(grid(wE,'Catálogo'),['ID_EQ','Tipo']);EQ.asig=table(grid(wE,'Asignación'),['Patente','ID_PRY']);
       EQ.hor=table(grid(wE,'Horómetros'),['Fecha','Patente','Lectura']).map(r=>({f:toDate(pick(r,'Fecha')),id:pick(r,'ID_EQ'),l:num(pick(r,'Lectura'))})).filter(r=>r.f&&r.id&&r.l!=null);
-      EQ.det=table(grid(wE,'Detenciones'),['Patente','Desde','Hasta']);EQ.comb=table(grid(wE,'Combustible'),['Fecha','ID_PRY','Patente'])}
-    if(wR){SRC.remuAsig=table(grid(wR,'Asignación'),['ID_EMP','ID_PRY']);SRC.fichas=table(grid(wR,'Fichas'),['ID_EMP','Nombre'])}
+      EQ.det=table(grid(wE,'Detenciones'),['Patente','Desde','Hasta']);EQ.comb=table(grid(wE,'Combustible'),['Fecha','ID_PRY','Patente']);
+      EQ.docs=vigencia(table(grid(wE,'Documentos'),['Patente','Documento']),r=>pick(r,'ID_EQ')||norm(pick(r,'Patente')))}
+    if(wR){SRC.remuAsig=table(grid(wR,'Asignación'),['ID_EMP','ID_PRY']);SRC.fichas=table(grid(wR,'Fichas'),['ID_EMP','Nombre']);
+      SRC.acred=vigencia(table(grid(wR,'Acreditaciones'),['ID_EMP','Documento']),r=>pick(r,'ID_EMP'))}
     const pfiles={};for(const f of pry){const m=String(f.title).match(PRY_RE);if(m&&f.mimeType===XMIME)(pfiles[m[1]]=pfiles[m[1]]||[]).push(f)}
     OBRAS=maes.filter(r=>/^PRY-\d{4}$/.test(String(pick(r,'ID_PRY')))&&!['PRY-0000','PRY-0099'].includes(pick(r,'ID_PRY'))&&!OCULTOS.test(norm(pick(r,'Estado')))).map(r=>{
       const id=pick(r,'ID_PRY'),esc0=ESCENA[norm(pick(r,'Tipo de escena'))],estado=String(pick(r,'Estado')||'Sin estado');
@@ -219,7 +231,8 @@ async function boot(){
       return{id,nombre:String(pick(r,'Proyecto')||id),cliente:String(pick(r,'Cliente')||''),comuna:com,estado,lic:/^licitacion/.test(norm(estado)),
         tipo:esc0||PROPUESTA[id]||'civil',escFuente:esc0?'Maestros':'propuesta (Maestros vacío)',lat:lat??LATC[norm(com)]??null,
         file:pfiles[id]?newest(pfiles[id]):null,dup:(pfiles[id]||[]).length,avance:0,hitos:[],clave:[],dets:[],prox:null,res:{},loaded:false,equipos:equiposDe(id),personal:personalDe(id),
-        ep:epDe(id),comb:combDe(id,recargo),envio:envioDe(id)}});
+        ep:epDe(id),comb:combDe(id,recargo),envio:envioDe(id),
+        acred:(SRC.acred||[]).filter(x=>pick(x.r,'ID_PRY')===id).map(x=>({...x,quien:String(pick(x.r,'Nombre')||pick((SRC.fichas||[]).find(f=>pick(f,'ID_EMP')===x.k)||{},'Nombre')||x.k)})).sort((a,b)=>(a.d??1e9)-(b.d??1e9))}});
     /* Se leen todas las planillas PRY, también las de licitación (monto de la propuesta y margen para la cartera). */
     setStatus('Leyendo las planillas de las obras y licitaciones…',true);
     await Promise.all(OBRAS.filter(o=>o.file).map(o=>cargarPRY(o).catch(e=>{o.err=errText(e)})));
@@ -229,6 +242,8 @@ function setStatus(msg,spin,err){const s=$('#load');if(!msg){s.hidden=true;const
   s.hidden=false;s.innerHTML=(spin?'<div class="spin"></div>':'')+`<p>${esc(msg)}</p>`+(err?'<button type="button" id="retry" class="pri">Reintentar</button>':'');if(err)$('#retry').onclick=()=>location.reload()}
 const alertsOf=o=>{const a=[],R=o.res||{};
   o.equipos.filter(e=>e.est==='Detenido').forEach(e=>a.push(['bad',`${e.pat} detenido${e.det&&pick(e.det,'Causa')?': '+String(pick(e.det,'Causa')).slice(0,70):''}`]));
+  o.equipos.forEach(e=>e.docs.filter(x=>x.est==='venc'||x.est==='pronto').forEach(x=>a.push([x.est==='venc'?'bad':'warn',`${e.pat}: ${x.doc} ${docTxt(x)}`])));
+  o.acred.filter(x=>x.est==='venc'||x.est==='pronto').forEach(x=>a.push([x.est==='venc'?'bad':'warn',`${x.quien}: ${x.doc} ${docTxt(x)}`]));
   o.equipos.filter(e=>e.min&&e.med==='horas'&&(!e.ult||(today-e.ult.f)/DAY>7)).forEach(e=>a.push(['warn',`${e.pat}: sin lectura de horómetro hace más de 7 días`]));
   if(R.alertaAv&&norm(R.alertaAv)!=='ok')a.push(['warn',`${R.alertaAv}: avance físico ${pct(R.avance)} y costo gastado ${pct(R.avCosto)}`]);
   if(R.alertaFac&&norm(R.alertaFac)!=='ok')a.push(['bad',`${R.alertaFac}: avance físico ${pct(R.avance)} y facturado ${pct(R.avFac)}`]);
@@ -317,7 +332,9 @@ const MOD=[
    eqs.slice(0,6).forEach((e,i)=>{const x=-3.6+(i%3)*3.6,z=-2.6+Math.floor(i/3)*5.4;let m;
      if(e.t==='tolva')m=mj('tolva',.8);else if(e.t==='mixer')m=mj('mixer',.8);else if(e.t==='retro'){m=M.retro();m.scale.setScalar(.75)}else if(e.t==='excavadora'){m=M.excavadora();m.scale.setScalar(.6)}else if(e.t==='pluma'){m=M.pluma();m.scale.setScalar(.6)}else m=M.camioneta({mochila:/mochila/i.test(e.tipoN)});
      put(g,m,x,z,Math.PI/2);m.userData.eq=e;B(g,.1,.05,4.6,'white',x+1.8,.05,z);
-     if(e.est!=='Operativo'){const k=Cy(g,.35,.7,'red',x,4.2,z,0,0,0,4,0);A.push(t=>{k.rotation.y=t*2;k.position.y=4.2+Math.sin(t*3)*.15})}});
+     if(e.est!=='Operativo'){const k=Cy(g,.35,.7,'red',x,4.2,z,0,0,0,4,0);A.push(t=>{k.rotation.y=t*2;k.position.y=4.2+Math.sin(t*3)*.15})}
+     /* documento vencido (rojo) o por vencer (ámbar): una placa sobre el equipo */
+     if(e.docMal){const dx=e.est!=='Operativo'?1.1:0,c=e.docMal==='venc'?'#d0342c':'#f0a020';Cy(g,.04,1.4,'steel',x+dx,3.5,z,0,0,0,6);const pl=B(g,.9,.6,.08,c,x+dx,4.4,z);A.push(t=>{pl.rotation.y=Math.sin(t*1.5)*.6})}});
    if(eqs.length>6){const d=document.createElement('div')}}}
 ];
 const BASES={plano:['Terreno plano','#d8b688'],patio:['Patio de subestación','#b9bcc0'],cerro:['Cerro / plataforma','#c9a87a']};
@@ -411,9 +428,20 @@ function showEq(e){const c=e.est==='Operativo'?'c-ok':'c-bad';$('#pop').hidden=f
   <div class="row"><span>Proveedor</span><span class="v">${esc(e.prov||'—')}</span></div><div class="row"><span>Última carga de combustible</span><span class="v">${esc(e.ch)}</span></div>
   <div class="row"><span>En la obra desde</span><span class="v">${fd(e.desde)}</span></div>
   ${e.ult?`<div class="row"><span>Última lectura</span><span class="v">${Math.round(e.ult.l).toLocaleString('es-CL')} · ${fd(e.ult.f)}</span></div>`:''}
+  <div class="row"><span>Documentos</span><span class="v">${e.docs.length?'':'<span class="meta">sin cargar en SIGPER_Equipos</span>'}</span></div>
+  ${e.docs.map(x=>`<div class="row"><span>${esc(x.doc)}<br><small class="meta">vence ${fd(x.v)}</small></span><span class="chip ${docCls(x)}">${docTxt(x)}</span></div>`).join('')}
   ${e.min&&e.hrs!=null?`<div class="row"><span>Horas del mes</span><span class="v">${Math.round(e.hrs)} / ${e.min} h</span></div><div class="bar"><i style="width:${Math.min(100,e.hrs/e.min*100)}%"></i></div>`:''}`}
 function obCard(o){const a=alertsOf(o).filter(x=>x[0]!=='info');return`<button type="button" class="card ob" data-id="${esc(o.id)}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.nombre)}</b><span class="meta">${esc(o.comuna||'sin comuna')}</span></div>
   <div class="meta" style="margin:2px 0 4px">${esc(o.id)} · ${esc(o.cliente)} ${stPill(o)}</div>${o.lic?`<div class="meta">${(o.fr||[]).length} frentes previstos</div>`:`<div class="bar"><i class="${o.avance>=100?'ok':''}" style="width:${o.avance}%"></i></div><div class="meta">${/^terminado/i.test(o.estado)?'':`<span class="pct">${o.avance}%</span> avance · `}${(o.fr||[]).length} frentes · ${o.equipos.length} equipos${a.length?' · '+a.length+' alerta'+(a.length>1?'s':''):''}</div>`}<div class="meta">${obLinea(o)}</div></button>`}
+/* Contador de documentos vencidos y por vencer (equipos y personal), con el detalle desplegable. */
+function docsResumen(){const eq=EQ.docs||[],pe=SRC.acred||[];const cnt=(l,e)=>l.filter(x=>x.est===e).length;
+  const ev=cnt(eq,'venc'),ep=cnt(eq,'pronto'),pv=cnt(pe,'venc'),pp=cnt(pe,'pronto');
+  if(!eq.length&&!pe.length)return'<p class="meta">Vencimientos: todavía no hay documentos de equipos ni acreditaciones cargados.</p>';
+  const nomE=x=>{const c=(EQ.cat||[]).find(c=>pick(c,'ID_EQ')===pick(x.r,'ID_EQ'))||{};return pick(x.r,'Patente')||pick(c,'Patente')||x.k},nomP=x=>pick(x.r,'Nombre')||pick((SRC.fichas||[]).find(f=>pick(f,'ID_EMP')===x.k)||{},'Nombre')||x.k;
+  const mal=[...eq.map(x=>({...x,q:nomE(x)})),...pe.map(x=>({...x,q:nomP(x)}))].filter(x=>x.est==='venc'||x.est==='pronto').sort((a,b)=>a.d-b.d);
+  const c=ev+pv?'c-bad':ep+pp?'c-warn':'c-ok';
+  return`<details class="card"><summary><span class="chip ${c}"></span> <b>Vencimientos:</b> equipos ${ev} vencido${ev===1?'':'s'} y ${ep} por vencer · personal ${pv} vencido${pv===1?'':'s'} y ${pp} por vencer</summary>
+    ${mal.map(x=>`<div class="row"><span>${esc(x.q)}<br><small class="meta">${esc(x.doc)} · vence ${fd(x.v)}</small></span><span class="chip ${docCls(x)}">${docTxt(x)}</span></div>`).join('')||'<p class="meta">Todo vigente.</p>'}</details>`}
 /* Resumen de una línea para la lista: plata, combustible y próximo hito; o propuesta, margen y envío. */
 function obLinea(o){const R=o.res||{},p=[];
   if(o.lic){p.push('Propuesta '+(R.ventaNeta?mm(R.ventaNeta):'sin monto'));if(R.ventaNeta&&R.costoEst)p.push('margen est. '+pct(R.margenEst));
@@ -431,6 +459,7 @@ function panel(){const P=$('#panel');
       <div class="kpi"><b>${mm(pend)}</b><span>por cobrar + EP sin facturar</span></div>
       <div class="kpi ${copBajo?'bad':''}"><b>${cop!=null?mm(cop):'—'}</b><span>saldo Billetera COPEC</span></div></div>
     ${copBajo?`<div class="alert"><span class="chip c-bad"></span><span>La Billetera COPEC está bajo ${clp(UMBRAL_COPEC)}: cárgala.</span></div>`:''}
+    ${docsResumen()}
     ${SRC.sinDocs?'<p class="meta">No pude leer SIGPER_Documentos.xlsx: faltan los días desde el envío de las propuestas.</p>':''}
     <div class="sec"><h3>En marcha</h3></div>${act.map(obCard).join('')||'<p class="meta">Ninguna.</p>'}<div class="sec"><h3>En licitación</h3></div>${lic.map(obCard).join('')}
     <div class="legend"><span><i style="background:var(--ok)"></i>Sin alertas</span><span><i style="background:var(--warn)"></i>Revisar</span><span><i style="background:var(--bad)"></i>Urgente: equipo detenido, facturación atrasada, hito vencido, actividad atrasada o propuesta sin respuesta</span><span><i style="background:#9aa3ad"></i>Licitación</span></div>`;
@@ -477,8 +506,9 @@ function panel(){const P=$('#panel');
     ${f.acts.map(h=>`<div class="hito ${h.pct>=1?'done':h.pct>0?'now':''}" style="--p:${Math.round((h.pct||0)*100)}%"><span class="ck">${h.pct>=1?'✓':''}</span><span>${esc(h.n)}<br><small class="meta">A${h.tA}${h.tF==='nombre'?' (deducido del nombre)':''} · ${fd(h.ini)} → ${fd(h.fin)}${h.atr?` · <b class="c-bad">atrasada${h.finEst&&h.fin&&h.finEst>h.fin?' (fin estimado '+fd(h.finEst)+')':''}</b>`:''}</small></span><span class="pct">${Math.round((h.pct||0)*100)}%</span></div>`).join('')}</div>`}).join('')}
   ${sinTipo?`<p class="meta">${sinTipo} actividad${sinTipo>1?'es':''} sin "Tipo de actividad": su módulo se dedujo del nombre.</p>`:''}
   <div class="sec"><h3>Equipos asignados</h3><span class="meta">toca uno en la escena</span></div>
-  <div class="card">${o.equipos.map(e=>`<div class="row"><span>${esc(e.tipoN)}<br><small class="meta">${esc(e.pat)} · ${esc(e.prov||'')}</small></span><span class="v">${e.min&&e.hrs!=null?Math.round(e.hrs)+'/'+e.min+' h ':''}<span class="chip ${e.est==='Operativo'?'c-ok':'c-bad'}">${esc(e.estTxt)}</span></span></div>`).join('')||'<p class="meta">Sin equipos asignados en SIGPER_Equipos.</p>'}</div>
+  <div class="card">${o.equipos.map(e=>`<div class="row"><span>${esc(e.tipoN)}<br><small class="meta">${esc(e.pat)} · ${esc(e.prov||'')}</small>${e.docs.filter(x=>x.est==='venc'||x.est==='pronto').map(x=>`<br><small class="${docCls(x)}"><b>${esc(x.doc)} ${docTxt(x)}</b></small>`).join('')}</span><span class="v">${e.min&&e.hrs!=null?Math.round(e.hrs)+'/'+e.min+' h ':''}<span class="chip ${e.est==='Operativo'?'c-ok':'c-bad'}">${esc(e.estTxt)}</span></span></div>`).join('')||'<p class="meta">Sin equipos asignados en SIGPER_Equipos.</p>'}</div>
   <div class="sec"><h3>Personal</h3></div><div class="card">${o.personal.map(p=>`<div class="row"><span>${esc(p.n)}</span><span class="v">${esc(p.cargo||p.r)}</span></div>`).join('')||'<p class="meta">Sin personal asignado a esta obra en SIGPER_Remuneraciones.</p>'}</div>
+  ${o.acred.length?`<div class="sec"><h3>Acreditaciones del personal</h3><span class="meta">${o.acred.length}</span></div><div class="card">${o.acred.map(x=>`<div class="row"><span>${esc(x.quien)}<br><small class="meta">${esc(x.doc)} · vence ${fd(x.v)}</small></span><span class="chip ${docCls(x)}">${docTxt(x)}</span></div>`).join('')}</div>`:''}
   ${comb}
   <p class="meta" style="margin-top:14px">Las máquinas dentro de cada frente ilustran la actividad. Las reales están en el sector "Equipos asignados". Fuente: ${link}${o.file&&o.file.modifiedTime?' · modificada '+new Date(o.file.modifiedTime).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}.</p>`;
   let tm=null;const sim=$('#sim');sim.oninput=()=>{const v=+sim.value,real=v===(o.lic?0:o.avance);cur.sim=real?null:v/100;$('#simLbl').textContent=real?(o.lic?'Simulación':'Avance real'):'Simulación: '+v+'%';clearTimeout(tm);tm=setTimeout(()=>buildLot(o),60)}}
