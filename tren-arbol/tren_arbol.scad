@@ -75,7 +75,8 @@ module ranura_brazo2d() {   // en eje +X
 }
 module buje_solido() {
     difference() {
-        cylinder(r=hub_r, h=hub_h);
+        rotate_extrude($fn=128) offset(r=3) offset(r=-3) square([hub_r, hub_h]);
+        // (el redondeo interior queda dentro del agujero del poste)
         translate([0,0,-1]) cylinder(d=poste_d+2*holgura_poste, h=hub_h+2);
         for (i=[0:n_brazos-1]) rotate(i*360/n_brazos)
             translate([0,0,hub_piso]) linear_extrude(hub_h) ranura_brazo2d();
@@ -105,52 +106,62 @@ module buje_b() {
 }
 
 // ---------------- BRAZO (eje X radial, igual que en el buje) ----------------
-module brazo() {
-    x0 = hub_r; x1 = R + pad/2;
-    // lengüeta de raíz
-    linear_extrude(brazo_h) offset(delta=-holgura) ranura_brazo2d();
-    // ala inferior
-    translate([x0, -ala_w/2, 0]) cube([x1-x0, ala_w, ala_t]);
-    // alma, más ancha en la raíz
-    hull() {
-        translate([x0, -alma_raiz/2, 0]) cube([1, alma_raiz, brazo_h]);
-        translate([x0+80, -alma_w/2, 0]) cube([1, alma_w, brazo_h]);
+module perfil_brazo2d(w) {   // (y, z) redondeado
+    offset(r=1.2) offset(r=-2.4) offset(r=1.2) union() {
+        translate([-ala_w/2, 0]) square([ala_w, ala_t]);
+        translate([-w/2, 0]) square([w, brazo_h]);
     }
-    translate([x0+80, -alma_w/2, 0]) cube([x1-x0-80, alma_w, brazo_h]);
-    // placa de punta: va bajo el bloque central y el piso del segmento A
-    translate([r_in-blk-2, -pad/2, 0]) cube([R+pad/2-(r_in-blk-2), pad, brazo_h]);
-    // lengüeta radial de cola de milano (el segmento A se desliza hacia afuera sobre ella)
+    translate([-ala_w/2+1, 0]) square([ala_w-2, 1]);
+}
+module brazo() {
+    x0 = hub_r; x1 = R + pad/2; xp = r_in-blk-2;
+    linear_extrude(brazo_h) offset(delta=-holgura) ranura_brazo2d();
+    hull() {   // raíz más ancha que se afina
+        translate([x0,0,0]) rotate([90,0,90]) linear_extrude(1) perfil_brazo2d(alma_raiz);
+        translate([x0+80,0,0]) rotate([90,0,90]) linear_extrude(1) perfil_brazo2d(alma_w);
+    }
+    translate([x0+80,0,0]) rotate([90,0,90]) linear_extrude(xp-x0-78) perfil_brazo2d(alma_w);
+    // placa de punta con esquinas redondeadas
+    hull() {
+        linear_extrude(brazo_h-1) translate([xp,-pad/2]) offset(r=4) offset(r=-4) square([x1-xp, pad]);
+        linear_extrude(brazo_h) translate([xp+1,-pad/2+1]) offset(r=3) offset(r=-3) square([x1-xp-2, pad-2]);
+    }
     translate([r_in-blk+0.5, 0, brazo_h]) rotate([90,0,90])
         linear_extrude(blk-3) offset(delta=-holgura) cola_brazo2d();
 }
-
-// ---------------- SEGMENTOS DE ANILLO (centrados en 0°) ----------------
 module cola_brazo2d() {   // en plano (y,z), boca abajo
     polygon([[-cb_m/2,-1],[cb_m/2,-1],[cb_m/2,0],[cb_t/2,cb_h],[-cb_t/2,cb_h]]);
 }
+// perfil transversal redondeado (r, z): piso + banda interior + banda exterior
+module perfil_anillo2d() {
+    h = piso+labio;
+    offset(r=0.8) offset(r=-1.6) offset(r=0.8) union() {
+        translate([r_in, 0]) square([r_out-r_in, piso]);
+        translate([r_in-blk, 0]) square([blk+pared, h]);
+        translate([r_out-pared, 0]) square([blk+pared, h]);
+    }
+    // aristas de abajo rectas (cama de impresión)
+    translate([r_in-blk+1, 0]) square([r_out-r_in+2*blk-2, 1]);
+}
+nieve_paso = 3.2;   // grados entre montoncitos de nieve
 module seg_base() {
     a1 = -paso/2; a2 = paso/2;
-    sector(r_in, r_out, a1, a2, piso);                         // piso
-    sector(r_in, r_in+pared, a1, a2, piso+labio);              // borde interior
-    sector(r_out-pared, r_out, a1, a2, piso+labio);            // borde exterior
-    for (s=[-1,1]) {                                           // bloques de unión
-        ai = blk_L/(r_in-blk/2)*180/PI;  ao = blk_L/(r_out+blk/2)*180/PI;
-        aa = s>0 ? [a2-ai, a2] : [a1, a1+ai];
-        bb = s>0 ? [a2-ao, a2] : [a1, a1+ao];
-        sector(r_in-blk, r_in, aa[0], aa[1], piso+labio);
-        sector(r_out, r_out+blk, bb[0], bb[1], piso+labio);
-    }
+    rotate(a1) rotate_extrude(angle=paso, $fn=360) perfil_anillo2d();
+    // montoncitos de "nieve" sobre la banda exterior
+    nb = floor(paso/nieve_paso);
+    for (i=[0:nb-1]) rotate(a1 + (i+0.5)*paso/nb)
+        translate([r_out+blk/2-1, 0, piso+labio-0.6]) scale([1, 1.25, 0.55]) sphere(r=blk/2-0.5, $fn=32);
 }
 module colas_seg(extra=0, hacia_fuera=true) {
     for (s=[-1,1]) rotate(s*paso/2)
         scale([1, (hacia_fuera ? s : -s), 1])
-            translate([0,0,-0.5]) linear_extrude(piso+labio+1)
+            translate([0,0,-0.5]) linear_extrude(hacia_fuera ? piso+labio+1 : 40)
                 offset(delta=extra) for (rc=[r_in-blk/2, r_out+blk/2]) cola2d(rc, cm_a, cm_b, cm_d);
 }
 module seg_a() {   // apoyado en un brazo: hembras en ambos extremos + bloque central con ranura
     ac = cb_blk_L/(r_in-blk/2)*180/PI/2;
     difference() {
-        union() { seg_base(); sector(r_in-blk, r_in, -ac, ac, piso+labio); }
+        seg_base();
         colas_seg(holgura, false);
         // ranura abierta hacia el centro del árbol y por abajo, cerrada hacia afuera
         translate([r_in-blk-1, 0, 0]) rotate([90,0,90])
