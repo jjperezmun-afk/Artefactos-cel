@@ -28,7 +28,11 @@ ala_t     = 3;
 alma_w    = 5;                // ancho del alma (nervio vertical)
 alma_raiz = 9;                // alma más ancha en la raíz
 pad       = 20;               // placa en la punta del brazo
-perno_d   = 6;
+// cola de milano brazo -> segmento A (horizontal, radial: traba hacia arriba)
+cb_m      = 6;     // ancho abajo (boca)
+cb_t      = 9;     // ancho arriba
+cb_h      = 4;     // alto de la lengüeta
+cb_blk_L  = 26;    // largo tangencial del bloque central del segmento A
 
 hub_r     = 45;               // radio exterior del buje (Ø90)
 hub_piso  = 3;
@@ -113,12 +117,17 @@ module brazo() {
         translate([x0+80, -alma_w/2, 0]) cube([1, alma_w, brazo_h]);
     }
     translate([x0+80, -alma_w/2, 0]) cube([x1-x0-80, alma_w, brazo_h]);
-    // placa de punta + perno de centrado
-    translate([R-pad/2, -pad/2, 0]) cube([pad, pad, brazo_h]);
-    translate([R, 0, brazo_h]) cylinder(d=perno_d, h=piso-0.4);
+    // placa de punta: va bajo el bloque central y el piso del segmento A
+    translate([r_in-blk-2, -pad/2, 0]) cube([R+pad/2-(r_in-blk-2), pad, brazo_h]);
+    // lengüeta radial de cola de milano (el segmento A se desliza hacia afuera sobre ella)
+    translate([r_in-blk+0.5, 0, brazo_h]) rotate([90,0,90])
+        linear_extrude(blk-3) offset(delta=-holgura) cola_brazo2d();
 }
 
 // ---------------- SEGMENTOS DE ANILLO (centrados en 0°) ----------------
+module cola_brazo2d() {   // en plano (y,z), boca abajo
+    polygon([[-cb_m/2,-1],[cb_m/2,-1],[cb_m/2,0],[cb_t/2,cb_h],[-cb_t/2,cb_h]]);
+}
 module seg_base() {
     a1 = -paso/2; a2 = paso/2;
     sector(r_in, r_out, a1, a2, piso);                         // piso
@@ -138,11 +147,14 @@ module colas_seg(extra=0, hacia_fuera=true) {
             translate([0,0,-0.5]) linear_extrude(piso+labio+1)
                 offset(delta=extra) for (rc=[r_in-blk/2, r_out+blk/2]) cola2d(rc, cm_a, cm_b, cm_d);
 }
-module seg_a() {   // apoyado en un brazo: hembras en ambos extremos + agujero del perno
+module seg_a() {   // apoyado en un brazo: hembras en ambos extremos + bloque central con ranura
+    ac = cb_blk_L/(r_in-blk/2)*180/PI/2;
     difference() {
-        seg_base();
+        union() { seg_base(); sector(r_in-blk, r_in, -ac, ac, piso+labio); }
         colas_seg(holgura, false);
-        translate([R,0,-1]) cylinder(d=perno_d+0.6, h=piso+2);
+        // ranura abierta hacia el centro del árbol y por abajo, cerrada hacia afuera
+        translate([r_in-blk-1, 0, 0]) rotate([90,0,90])
+            linear_extrude(blk-1) offset(delta=holgura) cola_brazo2d();
     }
 }
 module seg_b() {   // colgado entre dos A: machos en ambos extremos
@@ -186,5 +198,7 @@ else if (parte=="choque_brazo") intersection() { buje_solido(); translate([0,0,h
 else if (parte=="union") { color("Firebrick") seg_a(); color("IndianRed") rotate(paso) translate([0,0,25]) seg_b(); color("Gold") translate([0,0,-brazo_h-15]) brazo(); }
 else if (parte=="buje_exp") { color("SteelBlue") buje_a(); color("LightSteelBlue") translate([0,0,45]) buje_b(); color("ForestGreen",0.4) translate([0,0,-40]) cylinder(d=poste_d,h=160); for(i=[0:n_brazos-1]) color("Gold") rotate(i*360/n_brazos) translate([30,0,hub_piso+(i<3?0:45)+25]) intersection(){brazo(); translate([0,-20,0]) cube([150,40,40]);} }
 else if (parte=="via") { ensamble(); color("DimGray") translate([0,0,hub_h+piso]) difference(){cylinder(r=R+via_ancho/2,h=2,$fn=200); translate([0,0,-1]) cylinder(r=R-via_ancho/2,h=4,$fn=200);} }
-else if (parte=="perno") { color("Firebrick") translate([0,0,30]) intersection(){seg_a(); translate([R-40,-40,-1]) cube([80,80,20]);} color("Gold") translate([0,0,-brazo_h]) intersection(){brazo(); translate([R-90,-30,-1]) cube([120,60,40]);} }
+else if (parte=="prueba2") { translate([-(r_in-blk),0,0]) intersection(){seg_a(); translate([r_in-blk-1,-20,-1]) cube([30,40,20]);} translate([-(r_in-blk)+40,0,0]) intersection(){brazo(); translate([r_in-blk-2,-15,-1]) cube([30,30,40]);} }
+else if (parte=="choque_cb") intersection(){ seg_a(); translate([0,0,-brazo_h]) brazo(); }
+else if (parte=="perno") { color("Firebrick") translate([-25,0,22]) intersection(){seg_a(); translate([R-70,-40,-1]) cube([100,80,20]);} color("Gold") translate([0,0,-brazo_h]) intersection(){brazo(); translate([R-110,-30,-1]) cube([140,60,40]);} }
 else ensamble();
