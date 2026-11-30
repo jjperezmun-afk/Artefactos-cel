@@ -38,7 +38,7 @@ ranura_a  = 8;                // ancho en la boca
 ranura_b  = 12;               // ancho al fondo
 
 piso      = 3;                // espesor del piso del anillo
-labio     = 5;                // alto del borde lateral sobre el piso (debe quedar bajo el riel)
+labio     = 3;                // alto del borde lateral sobre el piso (vía ≈2 mm de alto)
 pared     = 2.4;
 blk       = 12;               // ancho radial de los bloques de unión
 blk_L     = 16;               // largo tangencial de los bloques
@@ -183,4 +183,7 @@ else if (parte=="prueba") rotate(-paso/2) translate([-R,0,0]) prueba();
 else if (parte=="choque_seg") intersection() { seg_a(); rotate(paso) seg_b(); }
 else if (parte=="choque_buje") intersection() { buje_a(); buje_b(); }
 else if (parte=="choque_brazo") intersection() { buje_solido(); translate([0,0,hub_piso]) brazo(); }
+else if (parte=="union") { color("Firebrick") seg_a(); color("IndianRed") rotate(paso) translate([0,0,25]) seg_b(); color("Gold") translate([0,0,-brazo_h-15]) brazo(); }
+else if (parte=="buje_exp") { color("SteelBlue") buje_a(); color("LightSteelBlue") translate([0,0,45]) buje_b(); color("ForestGreen",0.4) translate([0,0,-40]) cylinder(d=poste_d,h=160); for(i=[0:n_brazos-1]) color("Gold") rotate(i*360/n_brazos) translate([30,0,hub_piso+(i<3?0:45)+25]) intersection(){brazo(); translate([0,-20,0]) cube([150,40,40]);} }
+else if (parte=="via") { ensamble(); color("DimGray") translate([0,0,hub_h+piso]) difference(){cylinder(r=R+via_ancho/2,h=2,$fn=200); translate([0,0,-1]) cylinder(r=R-via_ancho/2,h=4,$fn=200);} }
 else ensamble();
