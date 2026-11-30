@@ -201,4 +201,4 @@ else if (parte=="via") { ensamble(); color("DimGray") translate([0,0,hub_h+piso]
 else if (parte=="prueba2") { translate([-(r_in-blk),0,0]) intersection(){seg_a(); translate([r_in-blk-1,-20,-1]) cube([30,40,20]);} translate([-(r_in-blk)+40,0,0]) intersection(){brazo(); translate([r_in-blk-2,-15,-1]) cube([30,30,40]);} }
 else if (parte=="choque_cb") intersection(){ seg_a(); translate([0,0,-brazo_h]) brazo(); }
 else if (parte=="perno") { color("Firebrick") translate([-25,0,22]) intersection(){seg_a(); translate([R-70,-40,-1]) cube([100,80,20]);} color("Gold") translate([0,0,-brazo_h]) intersection(){brazo(); translate([R-110,-30,-1]) cube([140,60,40]);} }
-else ensamble();
+else if (parte!="none") ensamble();
