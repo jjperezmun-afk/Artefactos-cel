@@ -28,3 +28,9 @@ PLA: 3 paredes; 15 % de relleno en los segmentos; 4 paredes y 25 % en los brazos
 - `holgura`: si las colas de milano quedan duras, súbela a 0.3; si quedan sueltas, bájala a 0.2.
 
 Límite de cama: con `R` mayor que unos 355 mm el brazo ya no cabe en diagonal y habría que dividirlo.
+
+## Decoración modular
+- El anillo tiene **24 enchufes cuadrados** (2 por segmento) en la banda exterior de nieve.
+- Cada decoración lleva el mismo enchufe en su base. Se unen con un **pin suelto** (`pin.stl`, 5×5×9,4 mm) que se imprime acostado para que sea resistente. Imprime unos 10 pines.
+- `deco_pino.stl` es un pinito de ejemplo para probar el sistema.
+- Para diseñar decoraciones nuevas usa `deco_base.scad`: `base_deco()` ya incluye el enchufe. Nada que quede por encima de la banda puede ir hacia la vía, porque chocaría con el tren; las piezas tienen que crecer hacia afuera.

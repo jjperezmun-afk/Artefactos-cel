@@ -144,13 +144,25 @@ module perfil_anillo2d() {
     translate([r_in-blk+1, 0]) square([r_out-r_in+2*blk-2, 1]);
 }
 nieve_paso = 3.2;   // grados entre montoncitos de nieve
+// ---- Enchufes estándar para decoración (2 por segmento, 24 en total) ----
+// Agujero cuadrado en la banda exterior; cualquier decoración lleva un pin cuadrado (ver deco_base.scad)
+pin_lado   = 5;     // lado del pin de la decoración
+pin_largo  = 4.5;
+enchufe_holg = 0.25;
+enchufe_prof = 5;
+enchufe_idx = [2, 6];   // posiciones (en vez de montoncito de nieve)
 module seg_base() {
     a1 = -paso/2; a2 = paso/2;
     rotate(a1) rotate_extrude(angle=paso, $fn=360) perfil_anillo2d();
     // montoncitos de "nieve" sobre la banda exterior
     nb = floor(paso/nieve_paso);
-    for (i=[0:nb-1]) rotate(a1 + (i+0.5)*paso/nb)
+    for (i=[0:nb-1]) if (len(search(i, enchufe_idx))==0) rotate(a1 + (i+0.5)*paso/nb)
         translate([r_out+blk/2-1, 0, piso+labio-0.6]) scale([1, 1.25, 0.55]) sphere(r=blk/2-0.5, $fn=32);
+}
+function ang_enchufes() = let(nb=floor(paso/nieve_paso)) [for (i=enchufe_idx) -paso/2 + (i+0.5)*paso/nb];
+module enchufes() {
+    for (a=ang_enchufes()) rotate(a) translate([r_out+blk/2-1, 0, piso+labio-enchufe_prof])
+        translate([-(pin_lado/2+enchufe_holg), -(pin_lado/2+enchufe_holg), 0]) cube([pin_lado+2*enchufe_holg, pin_lado+2*enchufe_holg, 20]);
 }
 module colas_seg(extra=0, hacia_fuera=true) {
     for (s=[-1,1]) rotate(s*paso/2)
@@ -163,16 +175,19 @@ module seg_a() {   // apoyado en un brazo: hembras en ambos extremos + bloque ce
     difference() {
         seg_base();
         colas_seg(holgura, false);
+        enchufes();
         // ranura abierta hacia el centro del árbol y por abajo, cerrada hacia afuera
         translate([r_in-blk-1, 0, 0]) rotate([90,0,90])
             linear_extrude(blk-1) offset(delta=holgura) cola_brazo2d();
     }
 }
 module seg_b() {   // colgado entre dos A: machos en ambos extremos
-    seg_base();
-    intersection() {               // lengüetas solo a la altura del bloque
-        colas_seg(0, true);
-        translate([0,0,0]) cylinder(r=r_out+blk+5, h=piso+labio);
+    difference() {
+        union() {
+            seg_base();
+            intersection() { colas_seg(0, true); cylinder(r=r_out+blk+5, h=piso+labio); }
+        }
+        enchufes();
     }
 }
 
