@@ -11,7 +11,7 @@ parte = "ensamble";
 
 // ---------- MEDIDAS A VERIFICAR (las del usuario) ----------
 poste_d      = 23;    // diámetro del poste central del árbol (mm)
-R            = 340;   // radio de la LÍNEA CENTRAL de la vía armada en círculo (mm)
+R            = 345;   // radio LÍNEA CENTRAL: (72 cm exterior − 3 cm de vía) / 2
 via_ancho    = 30;    // ancho total de la vía incluyendo los "dientes" de los durmientes (mm)
 
 // ---------- Ajustes de impresión ----------
