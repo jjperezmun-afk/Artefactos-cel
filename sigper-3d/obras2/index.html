@@ -265,6 +265,14 @@ const scene=new T.Scene(),cam=new T.PerspectiveCamera(26,1,1,1500);
 if(T.RoomEnvironment){const pm=new T.PMREMGenerator(R);scene.environment=pm.fromScene(new T.RoomEnvironment(),.04).texture}
 scene.add(new T.HemisphereLight(0xffffff,0x9c8a70,.3));const sun=new T.DirectionalLight(0xfff1dc,1.3);sun.position.set(-60,110,70);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.normalBias=.04;scene.add(sun);scene.add(sun.target);
 const ctl=new T.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.maxPolarAngle=1.3;ctl.minDistance=10;ctl.maxDistance=900;
+/* Clic derecho: en claude.ai el menú contextual se queda con el "soltar botón" y la escena seguía arrastrándose sin apretar nada.
+   Se bloquea el menú sobre la escena y, si el mouse se mueve sin ningún botón apretado (o la ventana pierde el foco), se termina el arrastre. */
+{let arr=false;const soltar=()=>{if(!arr)return;arr=false;cv.ownerDocument.dispatchEvent(new PointerEvent('pointerup',{pointerType:'mouse',bubbles:true}))};
+  $('#stage').addEventListener('contextmenu',e=>e.preventDefault());
+  cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')arr=true});
+  cv.ownerDocument.addEventListener('pointerup',()=>{arr=false},true);
+  window.addEventListener('pointermove',e=>{if(arr&&e.pointerType==='mouse'&&e.buttons===0)soltar()},true);
+  window.addEventListener('blur',soltar);cv.ownerDocument.addEventListener('mouseleave',soltar)}
 const world=new T.Group();scene.add(world);
 /* modelos de Majadroid */
 const MJ={},loader=new T.GLTFLoader();
