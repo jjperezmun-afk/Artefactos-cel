@@ -35,8 +35,7 @@ Límite de cama: con `R` mayor que unos 355 mm el brazo ya no cabe en diagonal y
 - `deco_pino.stl` es un pinito de ejemplo para probar el sistema.
 - Para diseñar decoraciones nuevas usa `deco_base.scad`: `base_deco()` ya incluye el enchufe. Nada que quede por encima de la banda puede ir hacia la vía, porque chocaría con el tren; las piezas tienen que crecer hacia afuera.
 
-## Túnel (`tunel.stl`)
-- Cubre un segmento B completo y se fija con 2 pines en sus enchufes. Por dentro copia la forma del anillo, así que calza encima sin moverse.
-- Espacio libre interior: unos 10 cm de alto y 6,2 cm de ancho. Ajustable con `tunel_alto` y `tunel_ancho` en `tunel.scad`.
-- Se imprime parado sobre su base, sin soportes; el techo en ojiva se sostiene solo.
-- Ocupa 243 × 133 × 135 mm (cabe en la P2S). Pesa unos 175 g con 2 paredes y 7 % de relleno.
+## Túnel de piedra (`tunel_piedra.stl`)
+- Cubre una curva completa de vía (36°) y se fija con 2 pines en los enchufes del segmento B que tapa.
+- Espacio libre interior: unos 10 cm de alto y 6 cm de ancho. Para cambiarlo: `python3 gen/gen_tunel_piedra.py ALTO ANCHO tunel_piedra_geo.scad` y volver a exportar.
+- Se imprime parado sobre su base, sin soportes. Gris, o blanco y pintado.
