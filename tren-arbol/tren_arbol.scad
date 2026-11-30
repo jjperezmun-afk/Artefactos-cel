@@ -1,0 +1,186 @@
+// =====================================================================
+//  Soporte de tren para árbol de Navidad  —  paramétrico (OpenSCAD)
+//  Buje partido en el poste + 6 brazos + anillo de 12 segmentos.
+//  Todo encaja por colas de milano verticales: sin tornillos ni herramientas.
+//
+//  Exportar una pieza:  openscad -D 'parte="brazo"' -o brazo.stl tren_arbol.scad
+//  Partes: "buje_a", "buje_b", "brazo", "seg_a", "seg_b", "prueba", "ensamble"
+// =====================================================================
+
+parte = "ensamble";
+
+// ---------- MEDIDAS A VERIFICAR (las del usuario) ----------
+poste_d      = 23;    // diámetro del poste central del árbol (mm)
+R            = 340;   // radio de la LÍNEA CENTRAL de la vía armada en círculo (mm)
+via_ancho    = 30;    // ancho total de la vía incluyendo los "dientes" de los durmientes (mm)
+
+// ---------- Ajustes de impresión ----------
+holgura      = 0.25;  // juego por lado en colas de milano (subir a 0.3 si quedan duras)
+holgura_poste= 0.3;   // juego por lado entre buje y poste
+via_holgura  = 1.5;   // juego por lado entre vía y canal
+
+// ---------- Geometría ----------
+n_brazos  = 6;
+n_seg     = 2*n_brazos;       // segmentos de anillo (alternan A apoyado / B colgado)
+brazo_h   = 22;               // alto del brazo
+ala_w     = 14;               // ancho del ala inferior del brazo
+ala_t     = 3;
+alma_w    = 5;                // ancho del alma (nervio vertical)
+alma_raiz = 9;                // alma más ancha en la raíz
+pad       = 20;               // placa en la punta del brazo
+perno_d   = 6;
+
+hub_r     = 45;               // radio exterior del buje (Ø90)
+hub_piso  = 3;
+hub_h     = brazo_h + hub_piso;
+ranura_d  = 12;               // profundidad radial de la cola de milano del brazo
+ranura_a  = 8;                // ancho en la boca
+ranura_b  = 12;               // ancho al fondo
+
+piso      = 3;                // espesor del piso del anillo
+labio     = 5;                // alto del borde lateral sobre el piso (debe quedar bajo el riel)
+pared     = 2.4;
+blk       = 12;               // ancho radial de los bloques de unión
+blk_L     = 16;               // largo tangencial de los bloques
+cm_a      = 5;                // cola de milano segmentos: boca
+cm_b      = 8;                // punta
+cm_d      = 6;                // largo de la lengüeta
+
+$fn = 64;
+canal  = via_ancho + 2*via_holgura;
+r_in   = R - canal/2 - pared;
+r_out  = R + canal/2 + pared;
+paso   = 360/n_seg;
+
+// ---------------- utilidades ----------------
+module sector(r1, r2, a1, a2, h) {
+    n = 48;
+    linear_extrude(h) polygon(concat(
+        [for (i=[0:n]) r2*[cos(a1+(a2-a1)*i/n), sin(a1+(a2-a1)*i/n)]],
+        [for (i=[n:-1:0]) r1*[cos(a1+(a2-a1)*i/n), sin(a1+(a2-a1)*i/n)]]));
+}
+// cola de milano: boca 'a' en y=0, punta 'b' en y=d, centrada en x=xc
+module cola2d(xc, a, b, d) {
+    polygon([[xc-a/2,-0.01],[xc+a/2,-0.01],[xc+b/2,d],[xc-b/2,d]]);
+}
+
+// ---------------- BUJE ----------------
+module ranura_brazo2d() {   // en eje +X
+    polygon([[hub_r-ranura_d,-ranura_b/2],[hub_r-ranura_d,ranura_b/2],
+             [hub_r,ranura_a/2],[hub_r+2,ranura_a/2],[hub_r+2,-ranura_a/2],[hub_r,-ranura_a/2]]);
+}
+module buje_solido() {
+    difference() {
+        cylinder(r=hub_r, h=hub_h);
+        translate([0,0,-1]) cylinder(d=poste_d+2*holgura_poste, h=hub_h+2);
+        for (i=[0:n_brazos-1]) rotate(i*360/n_brazos)
+            translate([0,0,hub_piso]) linear_extrude(hub_h) ranura_brazo2d();
+        // chaflán de entrada al poste
+        translate([0,0,-0.01]) cylinder(d1=poste_d+2*holgura_poste+2, d2=poste_d+2*holgura_poste, h=1);
+    }
+}
+a_corte = 180/n_brazos;               // plano de corte entre dos brazos
+rj_hub  = (poste_d/2 + hub_r - ranura_d)/2 - 1;
+module cuna(a1, a2) { sector(0, hub_r+5, a1, a2, hub_h+2); }
+module lenguetas_buje(extra=0) {
+    // lengüetas en las caras de corte, salen hacia la mitad B
+    rotate(a_corte) mirror([0,1,0]) linear_extrude(hub_h)
+        offset(delta=extra) cola2d(rj_hub, 5, 8, 5);
+    rotate(a_corte+180) linear_extrude(hub_h)
+        offset(delta=extra) cola2d(rj_hub, 5, 8, 5);
+}
+module buje_a() {
+    intersection() { buje_solido(); translate([0,0,-1]) cuna(a_corte, a_corte+180); }
+    lenguetas_buje();
+}
+module buje_b() {
+    difference() {
+        intersection() { buje_solido(); translate([0,0,-1]) cuna(a_corte+180, a_corte+360); }
+        translate([0,0,-1]) scale([1,1,1.1]) lenguetas_buje(holgura);
+    }
+}
+
+// ---------------- BRAZO (eje X radial, igual que en el buje) ----------------
+module brazo() {
+    x0 = hub_r; x1 = R + pad/2;
+    // lengüeta de raíz
+    linear_extrude(brazo_h) offset(delta=-holgura) ranura_brazo2d();
+    // ala inferior
+    translate([x0, -ala_w/2, 0]) cube([x1-x0, ala_w, ala_t]);
+    // alma, más ancha en la raíz
+    hull() {
+        translate([x0, -alma_raiz/2, 0]) cube([1, alma_raiz, brazo_h]);
+        translate([x0+80, -alma_w/2, 0]) cube([1, alma_w, brazo_h]);
+    }
+    translate([x0+80, -alma_w/2, 0]) cube([x1-x0-80, alma_w, brazo_h]);
+    // placa de punta + perno de centrado
+    translate([R-pad/2, -pad/2, 0]) cube([pad, pad, brazo_h]);
+    translate([R, 0, brazo_h]) cylinder(d=perno_d, h=piso-0.4);
+}
+
+// ---------------- SEGMENTOS DE ANILLO (centrados en 0°) ----------------
+module seg_base() {
+    a1 = -paso/2; a2 = paso/2;
+    sector(r_in, r_out, a1, a2, piso);                         // piso
+    sector(r_in, r_in+pared, a1, a2, piso+labio);              // borde interior
+    sector(r_out-pared, r_out, a1, a2, piso+labio);            // borde exterior
+    for (s=[-1,1]) {                                           // bloques de unión
+        ai = blk_L/(r_in-blk/2)*180/PI;  ao = blk_L/(r_out+blk/2)*180/PI;
+        aa = s>0 ? [a2-ai, a2] : [a1, a1+ai];
+        bb = s>0 ? [a2-ao, a2] : [a1, a1+ao];
+        sector(r_in-blk, r_in, aa[0], aa[1], piso+labio);
+        sector(r_out, r_out+blk, bb[0], bb[1], piso+labio);
+    }
+}
+module colas_seg(extra=0, hacia_fuera=true) {
+    for (s=[-1,1]) rotate(s*paso/2)
+        scale([1, (hacia_fuera ? s : -s), 1])
+            translate([0,0,-0.5]) linear_extrude(piso+labio+1)
+                offset(delta=extra) for (rc=[r_in-blk/2, r_out+blk/2]) cola2d(rc, cm_a, cm_b, cm_d);
+}
+module seg_a() {   // apoyado en un brazo: hembras en ambos extremos + agujero del perno
+    difference() {
+        seg_base();
+        colas_seg(holgura, false);
+        translate([R,0,-1]) cylinder(d=perno_d+0.6, h=piso+2);
+    }
+}
+module seg_b() {   // colgado entre dos A: machos en ambos extremos
+    seg_base();
+    intersection() {               // lengüetas solo a la altura del bloque
+        colas_seg(0, true);
+        translate([0,0,0]) cylinder(r=r_out+blk+5, h=piso+labio);
+    }
+}
+
+// pieza corta para probar ancho de canal y ajuste de cola de milano
+module prueba() {
+    // extremo de un A + extremo del B vecino, ya encajados (se separan tirando hacia arriba)
+    intersection() { seg_a(); sector(0, 999, paso/2-6, paso/2, 50); }
+    rotate(paso) intersection() { seg_b(); sector(0, 999, -paso/2-2, -paso/2+6, 50); }
+}
+
+// ---------------- ENSAMBLE (solo visualización) ----------------
+module ensamble() {
+    color("ForestGreen", 0.35) translate([0,0,-300]) cylinder(d=poste_d, h=700);
+    color("SteelBlue") buje_a();
+    color("LightSteelBlue") buje_b();
+    for (i=[0:n_brazos-1]) rotate(i*360/n_brazos) {
+        color("Gold") translate([0,0,hub_piso]) brazo();
+        color("Firebrick") translate([0,0,hub_h]) seg_a();
+        color("IndianRed") rotate(paso) translate([0,0,hub_h]) seg_b();
+    }
+}
+
+// ---------------- selección ----------------
+// orientación de impresión: piso sobre la cama
+if (parte=="buje_a") buje_a();
+else if (parte=="buje_b") buje_b();
+else if (parte=="brazo") rotate(45) translate([-(hub_r-ranura_d + R+pad/2)/2,0,0]) brazo(); // diagonal en la cama
+else if (parte=="seg_a") translate([-R,0,0]) seg_a();
+else if (parte=="seg_b") translate([-R,0,0]) seg_b();
+else if (parte=="prueba") rotate(-paso/2) translate([-R,0,0]) prueba();
+else if (parte=="choque_seg") intersection() { seg_a(); rotate(paso) seg_b(); }
+else if (parte=="choque_buje") intersection() { buje_a(); buje_b(); }
+else if (parte=="choque_brazo") intersection() { buje_solido(); translate([0,0,hub_piso]) brazo(); }
+else ensamble();
