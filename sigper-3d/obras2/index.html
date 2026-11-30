@@ -42,6 +42,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .pct{font:800 14px Montserrat,sans-serif;color:var(--ink)}
 .lbl.sec{transform:translate(-50%,-100%);font-size:12px;pointer-events:none}.lbl small{display:block;font-weight:500;color:var(--mute)}
 .lbl[hidden]{display:none!important}
+.lbl .c-bad,.lbl .c-bad b{color:var(--bad)}.lbl .c-bad{font-weight:700}
+.kpi.bad b{color:var(--bad)}.card.atr{border-color:var(--bad);border-width:2px}
+.dbar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:13px}.dbar .bar{margin:4px 0}.dbar .v{text-align:right;font-weight:700}
 .lbl .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 .lbl.town{background:none;border:0;box-shadow:none;font:700 12px Montserrat;color:#4b5a6b;letter-spacing:.04em;pointer-events:none}
 .hud{position:absolute;left:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap}
@@ -115,6 +118,14 @@ const PROPUESTA={'PRY-0001':'arriendo','PRY-0010':'arriendo','PRY-0011':'arriend
 /* Latitud aproximada de cada comuna, solo para ordenar el mapa de norte a sur. */
 const LATC={'antofagasta':-23.65,'salamanca':-31.78,'santiago':-33.45,'melipilla':-33.69,'buin':-33.73,'rancagua':-34.17,'machali':-34.18,'rengo':-34.41,'san fernando':-34.58,'chimbarongo':-34.71};
 const OCULTOS=/^(perdido|cerrado|fusionado|permanente)/;
+/* Aviso cuando la Billetera COPEC (RES_SaldoCOPEC de Finanzas) baja de este monto. */
+const UMBRAL_COPEC=300000;
+/* Días desde el envío de una propuesta sin respuesta que la marcan en rojo. */
+const DIAS_ENVIO=7;
+const mm=v=>v==null||isNaN(v)?'—':Math.abs(v)>=1e6?'$'+(v/1e6).toLocaleString('es-CL',{maximumFractionDigits:1})+' M':clp(v);
+const corto=(s,n=28)=>{s=String(s||'');return s.length>n?s.slice(0,n-1)+'…':s};
+const enDias=d=>d===0?'hoy':d===1?'mañana':`en ${d} días`;
+const mesDe=d=>!!d&&d.getFullYear()===today.getFullYear()&&d.getMonth()===today.getMonth();
 
 const grid=(wb,name)=>{const k=wb.SheetNames.find(n=>norm(n)===norm(name));return k?XLSX.utils.sheet_to_json(wb.Sheets[k],{header:1,raw:true,defval:null}):null};
 function table(g,heads){if(!g)return[];const H=heads.map(norm);
@@ -155,12 +166,32 @@ function equiposDe(id){
 function personalDe(id){return(SRC.remuAsig||[]).filter(a=>pick(a,'ID_PRY')===id&&(!toDate(pick(a,'Hasta'))||toDate(pick(a,'Hasta'))>=today)).map(a=>{
   const f=(SRC.fichas||[]).find(x=>pick(x,'ID_EMP')===pick(a,'ID_EMP'))||{};const cargo=String(pick(f,'Cargo')||'');
   const r=['Capataz','Maestro','Jornal','Operador','Chofer'].find(k=>norm(cargo).includes(norm(k)))||'Jornal';return{n:pick(f,'Nombre')||pick(a,'Nombre')||pick(a,'ID_EMP'),r,cargo,a:null}})}
+/* EP sin facturar: filas de Finanzas › Cobros del proyecto con Estado "EP…" o sin N° Factura (sin las anuladas). */
+function epDe(id){const rs=(SRC.cobros||[]).filter(r=>pick(r,'ID_PRY')===id&&!/anulad/.test(norm(pick(r,'Estado')))&&(/^ep/.test(norm(pick(r,'Estado')))||!pick(r,'N° Factura')));
+  return{monto:rs.reduce((s,r)=>s+(num(pick(r,'Neto'))||0),0),n:new Set(rs.map(r=>pick(r,'N° EP'))).size}}
+/* Combustible del mes: Equipos › Combustible; si no está, Finanzas › Gastos (Categoría Combustible). Por recobrar = monto + recargo × litros. */
+function combDe(id,recargo){const src=EQ.comb.length?EQ.comb:(SRC.gastos||[]).filter(r=>/combust/.test(norm(pick(r,'Categoría'))));
+  const rs=src.filter(r=>pick(r,'ID_PRY')===id&&mesDe(toDate(pick(r,'Fecha'))));let litros=0,monto=0;rs.forEach(r=>{litros+=num(pick(r,'Litros'))||0;monto+=num(pick(r,'Monto Neto'))||0});
+  return{litros,monto,n:rs.length,recargo,recobrar:recargo>0?monto+recargo*litros:null,fuente:EQ.comb.length?'SIGPER_Equipos › Combustible':'SIGPER_Finanzas › Gastos'}}
+/* Envío de la propuesta: la cotización o propuesta "Enviada" más reciente en SIGPER_Documentos › Registro. */
+function envioDe(id){const fe=r=>toDate(pick(r,'Fecha estado'))||toDate(pick(r,'Fecha'));
+  const r=(SRC.reg||[]).filter(r=>pick(r,'ID_PRY')===id&&/cotiz|propuest/.test(norm(pick(r,'Tipo')))&&/^enviad/.test(norm(pick(r,'Estado')))).sort((a,b)=>(fe(b)||0)-(fe(a)||0))[0];
+  if(!r)return null;const f=fe(r);return{num:pick(r,'N.º'),f,dias:f?Math.round((today-f)/DAY):num(pick(r,'Días transcurridos')),neto:num(pick(r,'Neto'))}}
 function leerPRY(o,wb){const N=k=>named(wb,'RES_'+k);
-  o.res={avance:num(N('AvanceFisico')),avCosto:num(N('AvanceCosto')),facturado:num(N('Facturado')),cobrado:num(N('Cobrado')),porCobrar:num(N('PorCobrar')),
-    costoEst:num(N('CostoEstimado')),costoReal:num(N('CostoReal')),margenEst:num(N('MargenEstPct')),margenReal:num(N('MargenRealPct')),atraso:num(N('DiasAtraso')),
+  o.res={avance:num(N('AvanceFisico')),avCosto:num(N('AvanceCosto')),avFac:num(N('AvanceFacturado')),facturado:num(N('Facturado')),cobrado:num(N('Cobrado')),porCobrar:num(N('PorCobrar')),porConfirmar:num(N('PorConfirmar')),
+    ventaNeta:num(N('VentaNeta')),costoEst:num(N('CostoEstimado')),costoReal:num(N('CostoReal')),margenEst:num(N('MargenEstPct')),margenReal:num(N('MargenRealPct')),atraso:num(N('DiasAtraso')),
     alertaAv:N('AlertaAvance'),alertaFac:N('AlertaFacturacion'),estadoAnotado:N('EstadoAnotado'),inicio:toDate(N('InicioPlan')),termino:toDate(N('TerminoPlan')),terminoReal:toDate(N('TerminoReal'))};
-  const plan=table(grid(wb,'Planificación'),['N°','Actividad']).map(p=>({n:String(pick(p,'Actividad')||''),grupo:String(pick(p,'Grupo')||''),tipo:String(pick(p,'Tipo de actividad')||''),ini:toDate(pick(p,'Inicio plan')),fin:toDate(pick(p,'Fin plan')),
-    pct:num(pick(p,'% avance (manual)'))??num(pick(p,'% avance')),est:String(pick(p,'Estado')||''),hito:/^s/i.test(String(pick(p,'Hito')||''))}));
+  const gP=grid(wb,'Planificación');
+  const plan=table(gP,['N°','Actividad']).map(p=>({n:String(pick(p,'Actividad')||''),grupo:String(pick(p,'Grupo')||''),tipo:String(pick(p,'Tipo de actividad')||''),ini:toDate(pick(p,'Inicio plan')),fin:toDate(pick(p,'Fin plan')),
+    finEst:toDate(pick(p,'Fin estimado')),finReal:toDate(pick(p,'Fin real')),pct:num(pick(p,'% avance (manual)'))??num(pick(p,'% avance')),est:String(pick(p,'Estado')||''),hito:/^s/i.test(String(pick(p,'Hito')||''))}));
+  /* Atrasada: sin terminar y con Fin estimado después del Fin plan, o con el Fin plan ya vencido. No aplica a licitaciones ni a obras terminadas. */
+  const quieta=o.lic||/^terminado/i.test(o.estado);
+  plan.forEach(p=>{p.done=!!p.finReal||p.pct>=1||/^termin/.test(norm(p.est));p.atr=!quieta&&!p.done&&!!p.fin&&((!!p.finEst&&p.finEst>p.fin)||p.fin<today)});
+  o.dets=table(gP,['Desde','Hasta','Días']).map(r=>({causa:String(pick(r,'Causa')||'Sin causa'),dias:num(pick(r,'Días'))||0,cli:/^s/i.test(String(pick(r,'¿Atribuible')||''))}));
+  /* Próximo hito: el pendiente (sin Fin real) más cercano desde hoy; si hay uno ya vencido, ese primero. */
+  const pend=plan.filter(p=>p.hito&&!p.done&&(p.fin||p.ini)).map(p=>({n:p.n,f:p.fin||p.ini}));
+  const venc=quieta?null:pend.filter(p=>p.f<today).sort((a,b)=>a.f-b.f)[0],prox=pend.filter(p=>p.f>=today).sort((a,b)=>a.f-b.f)[0];
+  o.prox=/^terminado/i.test(o.estado)?null:venc?{n:venc.n,f:venc.f,d:Math.round((today-venc.f)/DAY),venc:true}:prox?{n:prox.n,f:prox.f,d:Math.round((prox.f-today)/DAY),venc:false}:null;
   const act=plan.filter(p=>!p.hito).sort((a,b)=>(a.ini||0)-(b.ini||0));o.hitos=act.map(p=>({...p,p:100/Math.max(1,act.length),f:fd(p.fin)}));o.clave=plan.filter(p=>p.hito);
   o.avance=o.res.avance!=null?Math.round(o.res.avance*100):0;o.avPlan=o.avance;if(/^terminado/i.test(o.estado))o.avance=100;o.loaded=true}
 async function cargarPRY(o){if(o.loaded||!o.file)return;const wb=await dl(o.file);leerPRY(o,wb)}
@@ -169,11 +200,13 @@ async function boot(){
   setStatus('Buscando planillas SIGPER en tu Google Drive…',true);
   try{
     MCP=await claude.use('mcp');if(!MCP)throw{code:'no_mcp'};
-    const[fF,fE,fR,pry]=await Promise.all([byTitle('SIGPER_Finanzas.xlsx'),byTitle('SIGPER_Equipos.xlsx'),byTitle('SIGPER_Remuneraciones.xlsx'),pryFiles()]);
-    if(!fF)throw{code:'no_file'};SRC.files={fF,fE,fR};
-    setStatus('Leyendo Finanzas, Equipos y Remuneraciones…',true);
-    const[wF,wE,wR]=await Promise.all([dl(fF),fE?dl(fE):null,fR?dl(fR).catch(()=>null):null]);
+    const[fF,fE,fR,fD,pry]=await Promise.all([byTitle('SIGPER_Finanzas.xlsx'),byTitle('SIGPER_Equipos.xlsx'),byTitle('SIGPER_Remuneraciones.xlsx'),byTitle('SIGPER_Documentos.xlsx').catch(()=>null),pryFiles()]);
+    if(!fF)throw{code:'no_file'};SRC.files={fF,fE,fR,fD};
+    setStatus('Leyendo Finanzas, Equipos, Remuneraciones y Documentos…',true);
+    const[wF,wE,wR,wD]=await Promise.all([dl(fF),fE?dl(fE):null,fR?dl(fR).catch(()=>null):null,fD?dl(fD).catch(()=>null):null]);
     const maes=table(grid(wF,'Maestros'),['ID_PRY','Proyecto']);
+    SRC.cobros=table(grid(wF,'Cobros'),['N° EP','Cliente']);SRC.gastos=table(grid(wF,'Gastos'),['Fecha','Categoría']);SRC.copec=num(named(wF,'RES_SaldoCOPEC'));
+    SRC.reg=wD?table(grid(wD,'Registro'),['Tipo','N.º']):[];SRC.sinDocs=!wD;
     EQ={cat:[],asig:[],hor:[],det:[],comb:[]};
     if(wE){EQ.cat=table(grid(wE,'Catálogo'),['ID_EQ','Tipo']);EQ.asig=table(grid(wE,'Asignación'),['Patente','ID_PRY']);
       EQ.hor=table(grid(wE,'Horómetros'),['Fecha','Patente','Lectura']).map(r=>({f:toDate(pick(r,'Fecha')),id:pick(r,'ID_EQ'),l:num(pick(r,'Lectura'))})).filter(r=>r.f&&r.id&&r.l!=null);
@@ -182,12 +215,14 @@ async function boot(){
     const pfiles={};for(const f of pry){const m=String(f.title).match(PRY_RE);if(m&&f.mimeType===XMIME)(pfiles[m[1]]=pfiles[m[1]]||[]).push(f)}
     OBRAS=maes.filter(r=>/^PRY-\d{4}$/.test(String(pick(r,'ID_PRY')))&&!['PRY-0000','PRY-0099'].includes(pick(r,'ID_PRY'))&&!OCULTOS.test(norm(pick(r,'Estado')))).map(r=>{
       const id=pick(r,'ID_PRY'),esc0=ESCENA[norm(pick(r,'Tipo de escena'))],estado=String(pick(r,'Estado')||'Sin estado');
-      const lat=num(pick(r,'Latitud')),com=String(pick(r,'Comuna')||'');
+      const lat=num(pick(r,'Latitud')),com=String(pick(r,'Comuna')||''),recargo=num(pick(r,'Recargo por litro'))||0;
       return{id,nombre:String(pick(r,'Proyecto')||id),cliente:String(pick(r,'Cliente')||''),comuna:com,estado,lic:/^licitacion/.test(norm(estado)),
         tipo:esc0||PROPUESTA[id]||'civil',escFuente:esc0?'Maestros':'propuesta (Maestros vacío)',lat:lat??LATC[norm(com)]??null,
-        file:pfiles[id]?newest(pfiles[id]):null,dup:(pfiles[id]||[]).length,avance:0,hitos:[],clave:[],res:{},loaded:false,equipos:equiposDe(id),personal:personalDe(id)}});
-    setStatus('Leyendo las planillas de las obras activas…',true);
-    await Promise.all(OBRAS.filter(o=>!o.lic&&o.file).map(o=>cargarPRY(o).catch(e=>{o.err=errText(e)})));
+        file:pfiles[id]?newest(pfiles[id]):null,dup:(pfiles[id]||[]).length,avance:0,hitos:[],clave:[],dets:[],prox:null,res:{},loaded:false,equipos:equiposDe(id),personal:personalDe(id),
+        ep:epDe(id),comb:combDe(id,recargo),envio:envioDe(id)}});
+    /* Se leen todas las planillas PRY, también las de licitación (monto de la propuesta y margen para la cartera). */
+    setStatus('Leyendo las planillas de las obras y licitaciones…',true);
+    await Promise.all(OBRAS.filter(o=>o.file).map(o=>cargarPRY(o).catch(e=>{o.err=errText(e)})));
     SRC.at=new Date();setStatus(null);initWorld()}
   catch(e){setStatus(errText(e),false,true)}}
 function setStatus(msg,spin,err){const s=$('#load');if(!msg){s.hidden=true;const f=SRC.files&&SRC.files.fF;$('#srcInfo').textContent=`Drive · leído ${SRC.at.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}${f&&f.modifiedTime?' · Finanzas modificada '+new Date(f.modifiedTime).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}`;return}
@@ -196,7 +231,10 @@ const alertsOf=o=>{const a=[],R=o.res||{};
   o.equipos.filter(e=>e.est==='Detenido').forEach(e=>a.push(['bad',`${e.pat} detenido${e.det&&pick(e.det,'Causa')?': '+String(pick(e.det,'Causa')).slice(0,70):''}`]));
   o.equipos.filter(e=>e.min&&e.med==='horas'&&(!e.ult||(today-e.ult.f)/DAY>7)).forEach(e=>a.push(['warn',`${e.pat}: sin lectura de horómetro hace más de 7 días`]));
   if(R.alertaAv&&norm(R.alertaAv)!=='ok')a.push(['warn',`${R.alertaAv}: avance físico ${pct(R.avance)} y costo gastado ${pct(R.avCosto)}`]);
-  if(R.alertaFac&&norm(R.alertaFac)!=='ok')a.push(['warn',String(R.alertaFac)]);
+  if(R.alertaFac&&norm(R.alertaFac)!=='ok')a.push(['bad',`${R.alertaFac}: avance físico ${pct(R.avance)} y facturado ${pct(R.avFac)}`]);
+  if(o.prox&&o.prox.venc)a.push(['bad',`Hito vencido hace ${o.prox.d} días: ${o.prox.n}`]);
+  const atr=o.hitos.filter(h=>h.atr).length;if(atr)a.push(['bad',`${atr} actividad${atr>1?'es':''} atrasada${atr>1?'s':''}`]);
+  if(o.lic&&o.envio&&o.envio.dias>DIAS_ENVIO)a.push(['bad',`Propuesta enviada hace ${o.envio.dias} días, sin respuesta`]);
   if(R.atraso>0)a.push(['warn',`${R.atraso} días de atraso`]);
   if(R.estadoAnotado&&norm(R.estadoAnotado)!==norm(o.estado))a.push(['info',`Estado en la planilla del proyecto ("${R.estadoAnotado}") distinto a Maestros ("${o.estado}")`]);
   if(!o.file)a.push(['info','No encontré su planilla "PRY-… .xlsx" en Drive']);if(o.dup>1)a.push(['info',`Hay ${o.dup} planillas con el código ${o.id}`]);
@@ -304,6 +342,7 @@ function frentes(o){const grupos={};
   const arr=out.find(x=>x.mod==='arriendo');if(o.equipos.length&&!arr)out.push({k:'Equipos asignados',mod:'arriendo',acts:[],p:1});
   if(!out.some(x=>x.mod==='faena')&&!(out.length===1&&out[0].mod==='arriendo'))out.unshift({k:'Faena',mod:'faena',acts:[],p:o.lic?0:.5,sinDatos:true});
   if(/^terminado/i.test(o.estado))out.forEach(x=>{x.p=x.mod==='faena'?.95:1});
+  out.forEach(x=>{x.atr=x.acts.filter(a=>a.atr).length});
   out.sort((a,b)=>(a.mod==='faena'?-1:0)-(b.mod==='faena'?-1:0));return out}
 const baseDe=(o,fr)=>o.tipo==='electrica'?'patio':fr.some(x=>x.mod==='torre'||x.mod==='camino')?'cerro':'plano';
 /* ---------- terreno de cada obra ---------- */
@@ -317,11 +356,11 @@ function buildLot(o){const L=lots[o.id];const g=L.g;while(g.children.length)g.re
   if(base==='patio'&&!o.lic){B(g,W,.1,3.4,'#b9bcc0',0,-.05,-D/2-1.7);for(let i=0;i<Math.max(2,cols+1);i++){const e=G(g,-W/2+3+i*5,0,-D/2-1.7);B(e,1.6,1.4,1.1,'#7d8a94',0,.7,0);for(let k=0;k<3;k++)Cy(e,.07,.5,'#a65b3a',-.45+k*.45,1.65,0,0,0,0,8)}}
   for(let t=-W/2;t<=W/2;t+=2){Cy(g,.05,1,'steel',t,.5,-D/2,0,0,0,5);Cy(g,.05,1,'steel',t,.5,D/2,0,0,0,5)}for(let t=-D/2;t<=D/2;t+=2){Cy(g,.05,1,'steel',-W/2,.5,t,0,0,0,5);Cy(g,.05,1,'steel',W/2,.5,t,0,0,0,5)}
   const sim=L.sim;fr.forEach((f,i)=>{const c=i%cols,r=Math.floor(i/cols),x=-W/2+1.5+S/2+c*S,z=-D/2+1.5+S/2+r*S,s=G(g,x,0,z);f.x=x;f.z=z;
-    [[0,-S/2+.3,S-.6,.06],[0,S/2-.3,S-.6,.06],[-S/2+.3,0,.06,S-.6],[S/2-.3,0,.06,S-.6]].forEach(([a,b,w,d])=>B(s,w,.03,d,'#ffffff',a,.01,b));
+    [[0,-S/2+.3,S-.6,.06],[0,S/2-.3,S-.6,.06],[-S/2+.3,0,.06,S-.6],[S/2-.3,0,.06,S-.6]].forEach(([a,b,w,d])=>B(s,f.atr?w+(w>1?0:.14):w,.03,f.atr?d+(d>1?0:.14):d,f.atr?'#d0342c':'#ffffff',a,.01,b));
     const p=sim!=null?sim:(o.lic?0:f.p);const md=MOD.find(m=>m.id===f.mod);
     try{md.b(s,p,L.anim,{o,f})}catch(err){console.error(f.mod,err)}
     s.traverse(c=>{if(c.isMesh){c.castShadow=c.receiveShadow=true;if(c.material)c.material.envMapIntensity=.5}});
-    const t=tag(`${esc(f.k)}<small>${esc(md.n)} · ${esc(etapa(md,p))}</small>`,[o.pos[0]+x,f.mod==='torre'?19:6,o.pos[1]+z],'sec');t.d.hidden=cur&&cur.o===o?false:true;L.secTags.push(t)});
+    const t=tag(`${esc(f.k)}<small>${esc(md.n)} · ${esc(etapa(md,p))}</small>${f.atr?`<small class="c-bad"><b>${f.atr} atrasada${f.atr>1?'s':''}</b></small>`:''}`,[o.pos[0]+x,f.mod==='torre'?19:6,o.pos[1]+z],'sec');t.d.hidden=cur&&cur.o===o?false:true;L.secTags.push(t)});
   if(o.lic){const s=G(g,0,0,D/2-1.5);[-1.6,1.6].forEach(x=>Cy(s,.08,2.6,'steel',x,1.3,0,0,0,0,8));B(s,3.8,1.4,.08,'white',0,2.2,0);B(s,3.8,.3,.09,'sig',0,2.8,0)}
   g.traverse(c=>{if(c.isMesh){c.castShadow=c.receiveShadow=true}})}
 const etapa=(m,p)=>{let s=m.et[0][1];m.et.forEach(([a,n])=>{if(p>=a)s=n});return s};
@@ -341,7 +380,15 @@ function initWorld(){
   const k=far(),dist=Math.max(Wmax*1.05,Dt*1.25,90);MAPGOAL={t:new T.Vector3(0,0,0),p:new T.Vector3(0,dist*k,dist*.6*k)};
   const sz=Math.max(Wmax,Dt)/2+30;Object.assign(sun.shadow.camera,{left:-sz,right:sz,top:sz,bottom:-sz,far:400});sun.shadow.camera.updateProjectionMatrix();select(null)}
 function labelHTML(o){const a=alertsOf(o),c=a.some(x=>x[0]==='bad')?'var(--bad)':a.some(x=>x[0]==='warn')?'var(--warn)':o.lic?'#9aa3ad':'var(--ok)';
-  return`<span class="dot" style="background:${c}"></span>${esc(o.nombre)} ${stPill(o)}${o.lic||/^terminado/i.test(o.estado)?'':` <span class="pct">${o.avance}%</span>`}`}
+  return`<span class="dot" style="background:${c}"></span>${esc(o.nombre)} ${stPill(o)}${o.lic||/^terminado/i.test(o.estado)?'':` <span class="pct">${o.avance}%</span>`}${lineasCartel(o)}`}
+/* Segunda y tercera línea del cartel: plata pendiente o propuesta, y próximo hito. */
+const facMal=o=>{const f=o.res&&o.res.alertaFac;return!!f&&norm(f)!=='ok'};
+function lineasCartel(o){const R=o.res||{},L=[];
+  if(o.lic){const e=o.envio;L.push(`<small>Propuesta ${R.ventaNeta?mm(R.ventaNeta):'sin monto'}${e&&e.dias!=null?` · <span class="${e.dias>DIAS_ENVIO?'c-bad':''}">enviada hace ${e.dias} d</span>`:' · sin enviar'}</small>`)}
+  else{const p=[];if(R.porCobrar>0)p.push('Por cobrar '+mm(R.porCobrar));if(o.ep.monto>0)p.push('EP sin facturar '+mm(o.ep.monto));
+    if(p.length)L.push(`<small class="${facMal(o)?'c-bad':''}">${esc(p.join(' · '))}</small>`);
+    if(o.prox)L.push(`<small class="${o.prox.venc?'c-bad':''}">Hito: ${esc(corto(o.prox.n))} · ${o.prox.venc?'vencido hace '+o.prox.d+' d':enDias(o.prox.d)}</small>`)}
+  return L.join('')}
 const stCls=e=>{e=norm(e);return/^terminado|^cerrado/.test(e)?'st-ter':/^licitacion/.test(e)?'st-lic':/ejecucion/.test(e)?'st-eje':/^adjudicado/.test(e)?'st-adj':'st-otro'};
 const stPill=o=>`<span class="st ${stCls(o.estado)}">${esc(/^terminado/i.test(o.estado)?'Terminada':o.estado)}</span>`;
 /* ---------- cámara, selección y toque ---------- */
@@ -366,33 +413,73 @@ function showEq(e){const c=e.est==='Operativo'?'c-ok':'c-bad';$('#pop').hidden=f
   ${e.ult?`<div class="row"><span>Última lectura</span><span class="v">${Math.round(e.ult.l).toLocaleString('es-CL')} · ${fd(e.ult.f)}</span></div>`:''}
   ${e.min&&e.hrs!=null?`<div class="row"><span>Horas del mes</span><span class="v">${Math.round(e.hrs)} / ${e.min} h</span></div><div class="bar"><i style="width:${Math.min(100,e.hrs/e.min*100)}%"></i></div>`:''}`}
 function obCard(o){const a=alertsOf(o).filter(x=>x[0]!=='info');return`<button type="button" class="card ob" data-id="${esc(o.id)}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.nombre)}</b><span class="meta">${esc(o.comuna||'sin comuna')}</span></div>
-  <div class="meta" style="margin:2px 0 4px">${esc(o.id)} · ${esc(o.cliente)} ${stPill(o)}</div>${o.lic?`<div class="meta">${(o.fr||[]).length} frentes previstos</div>`:`<div class="bar"><i class="${o.avance>=100?'ok':''}" style="width:${o.avance}%"></i></div><div class="meta">${/^terminado/i.test(o.estado)?'':`<span class="pct">${o.avance}%</span> avance · `}${(o.fr||[]).length} frentes · ${o.equipos.length} equipos${a.length?' · '+a.length+' alerta'+(a.length>1?'s':''):''}</div>`}</button>`}
+  <div class="meta" style="margin:2px 0 4px">${esc(o.id)} · ${esc(o.cliente)} ${stPill(o)}</div>${o.lic?`<div class="meta">${(o.fr||[]).length} frentes previstos</div>`:`<div class="bar"><i class="${o.avance>=100?'ok':''}" style="width:${o.avance}%"></i></div><div class="meta">${/^terminado/i.test(o.estado)?'':`<span class="pct">${o.avance}%</span> avance · `}${(o.fr||[]).length} frentes · ${o.equipos.length} equipos${a.length?' · '+a.length+' alerta'+(a.length>1?'s':''):''}</div>`}<div class="meta">${obLinea(o)}</div></button>`}
+/* Resumen de una línea para la lista: plata, combustible y próximo hito; o propuesta, margen y envío. */
+function obLinea(o){const R=o.res||{},p=[];
+  if(o.lic){p.push('Propuesta '+(R.ventaNeta?mm(R.ventaNeta):'sin monto'));if(R.ventaNeta&&R.costoEst)p.push('margen est. '+pct(R.margenEst));
+    p.push(o.envio&&o.envio.dias!=null?`<span class="${o.envio.dias>DIAS_ENVIO?'c-bad':''}">enviada hace ${o.envio.dias} d</span>`:'sin enviar');return p.join(' · ')}
+  if(R.porCobrar>0)p.push('por cobrar '+mm(R.porCobrar));if(o.ep.monto>0)p.push(`<span class="${facMal(o)?'c-bad':''}">EP sin facturar ${mm(o.ep.monto)}</span>`);
+  if(o.comb.n)p.push(`combustible del mes ${Math.round(o.comb.litros).toLocaleString('es-CL')} L`);
+  if(o.prox)p.push(`<span class="${o.prox.venc?'c-bad':''}">hito ${o.prox.venc?'vencido hace '+o.prox.d+' d':enDias(o.prox.d)}</span>`);return p.join(' · ')}
 function panel(){const P=$('#panel');
   if(!cur){if(!OBRAS.length){P.innerHTML='<h2>Obras</h2><p class="meta">Cargando datos de Drive…</p>';return}
     const act=OBRAS.filter(o=>!o.lic),lic=OBRAS.filter(o=>o.lic);
+    const cart=lic.reduce((s,o)=>s+((o.res||{}).ventaNeta||0),0),pend=act.reduce((s,o)=>s+((o.res||{}).porCobrar||0)+o.ep.monto,0),cop=SRC.copec,copBajo=cop!=null&&cop<UMBRAL_COPEC;
+    const lento=lic.filter(o=>o.envio&&o.envio.dias>DIAS_ENVIO).length;
     P.innerHTML=`<h2>Obras</h2><p class="meta">${act.length} en marcha · ${lic.length} en licitación. Cada obra se arma con un sector por frente de trabajo (columna Grupo de su Planificación).</p>
+    <div class="kpis"><div class="kpi"><b>${mm(cart)}</b><span>cartera en licitación (${lic.length})${lento?` · <span class="c-bad">${lento} sin respuesta hace más de ${DIAS_ENVIO} d</span>`:''}</span></div>
+      <div class="kpi"><b>${mm(pend)}</b><span>por cobrar + EP sin facturar</span></div>
+      <div class="kpi ${copBajo?'bad':''}"><b>${cop!=null?mm(cop):'—'}</b><span>saldo Billetera COPEC</span></div></div>
+    ${copBajo?`<div class="alert"><span class="chip c-bad"></span><span>La Billetera COPEC está bajo ${clp(UMBRAL_COPEC)}: cárgala.</span></div>`:''}
+    ${SRC.sinDocs?'<p class="meta">No pude leer SIGPER_Documentos.xlsx: faltan los días desde el envío de las propuestas.</p>':''}
     <div class="sec"><h3>En marcha</h3></div>${act.map(obCard).join('')||'<p class="meta">Ninguna.</p>'}<div class="sec"><h3>En licitación</h3></div>${lic.map(obCard).join('')}
-    <div class="legend"><span><i style="background:var(--ok)"></i>Sin alertas</span><span><i style="background:var(--warn)"></i>Revisar</span><span><i style="background:var(--bad)"></i>Equipo detenido</span><span><i style="background:#9aa3ad"></i>Licitación</span></div>`;
+    <div class="legend"><span><i style="background:var(--ok)"></i>Sin alertas</span><span><i style="background:var(--warn)"></i>Revisar</span><span><i style="background:var(--bad)"></i>Urgente: equipo detenido, facturación atrasada, hito vencido, actividad atrasada o propuesta sin respuesta</span><span><i style="background:#9aa3ad"></i>Licitación</span></div>`;
     P.querySelectorAll('.ob').forEach(b=>b.onclick=()=>select(b.dataset.id));return}
   const o=cur.o;if(!o.loaded&&o.file){P.innerHTML=`<div class="meta">${esc(o.id)}</div><h2>${esc(o.nombre)}</h2><div class="spin"></div><p class="meta">Leyendo ${esc(o.file.title)}…</p>`;return}
   const a=alertsOf(o),R=o.res||{};const term=/^terminado/i.test(o.estado);
   const link=o.file&&/^https:\/\//.test(o.file.viewUrl||'')?`<a href="${esc(o.file.viewUrl)}" target="_blank" rel="noopener">${esc(o.file.title)}</a>`:esc(o.file?o.file.title:'sin planilla');
   const sinTipo=o.hitos.filter(h=>h.tA!=null&&h.tF==='nombre').length;
-  const fin=[['Facturado',R.facturado],['Cobrado',R.cobrado],['Por cobrar',R.porCobrar],['Costo estimado',R.costoEst],['Costo real a la fecha',R.costoReal]].filter(x=>x[1]!=null);
+  const margenEst=R.costoEst?pct(R.margenEst):'—';
+  const kp=(v,t,bad)=>`<div class="kpi ${bad?'bad':''}"><b>${v}</b><span>${t}</span></div>`;
+  const kpis=o.lic?kp(R.ventaNeta?mm(R.ventaNeta):'—','monto de la propuesta (neto)')+kp(margenEst,R.costoEst?'margen estimado':'margen estimado (falta costo estimado)')
+      +kp(o.envio&&o.envio.dias!=null?o.envio.dias+' d':'—',o.envio?`desde el envío (${esc(o.envio.num||'')}, ${fd(o.envio.f)})`:'propuesta sin enviar',o.envio&&o.envio.dias>DIAS_ENVIO)
+    :kp(term?'Terminada':o.avance+'%','avance físico'+(term&&o.avPlan!=null?' (planilla: '+o.avPlan+'%)':''))+kp(R.porCobrar!=null?mm(R.porCobrar):'—','por cobrar (neto)',facMal(o)&&R.porCobrar>0)+kp(R.atraso!=null?R.atraso+' d':'—','días de atraso',R.atraso>0);
+  const prox=o.prox?`<div class="alert"><span class="chip ${o.prox.venc?'c-bad':'c-info'}"></span><span><b>Próximo hito:</b> ${esc(o.prox.n)} · ${fd(o.prox.f)} · ${o.prox.venc?'<b class="c-bad">vencido hace '+o.prox.d+' días</b>':enDias(o.prox.d)}</span></div>`:'';
+  const dbar=(t,v,c)=>`<div class="dbar"><span>${t}</span><div class="bar"><i class="${c||''}" style="width:${Math.min(100,Math.round((v||0)*100))}%"></i></div><span class="v">${pct(v)}</span></div>`;
+  const plata=o.lic?'':`<div class="sec"><h3>Plata pendiente</h3><span class="meta">neto</span></div><div class="card ${facMal(o)?'atr':''}">
+    ${dbar('Avance físico',R.avance,'ok')}${dbar('Facturado',R.avFac)}
+    ${[['Facturado',R.facturado],['Cobrado',R.cobrado],['Por cobrar',R.porCobrar]].filter(x=>x[1]!=null).map(([k,v])=>`<div class="row"><span>${k}</span><span class="v">${clp(v)}</span></div>`).join('')}
+    <div class="row"><span>EP sin facturar${o.ep.n?` (${o.ep.n} EP)`:''}</span><span class="v ${o.ep.monto>0&&facMal(o)?'c-bad':''}">${clp(o.ep.monto)}</span></div>
+    ${[['Costo estimado',R.costoEst],['Costo real a la fecha',R.costoReal]].filter(x=>x[1]!=null).map(([k,v])=>`<div class="row"><span>${k}</span><span class="v">${clp(v)}</span></div>`).join('')}
+    <div class="row"><span>Margen real (estimado)</span><span class="v">${pct(R.margenReal)} (${margenEst})</span></div></div>`;
+  const dc={};o.dets.forEach(d=>{const k=d.causa+(d.cli?'|c':'|s');dc[k]=dc[k]||{causa:d.causa,cli:d.cli,dias:0,n:0};dc[k].dias+=d.dias;dc[k].n++});
+  const dl_=Object.values(dc).sort((a,b)=>b.dias-a.dias),dCli=dl_.filter(d=>d.cli).reduce((s,d)=>s+d.dias,0),dSig=dl_.filter(d=>!d.cli).reduce((s,d)=>s+d.dias,0);
+  const nAtr=o.hitos.filter(h=>h.atr).length;
+  const atrasos=o.lic||!(R.atraso>0||dl_.length||nAtr)?'':`<div class="sec"><h3>Atrasos y detenciones</h3></div><div class="card">
+    <div class="row"><span>Días de atraso (Resumen)</span><span class="v ${R.atraso>0?'c-bad':''}">${R.atraso??'—'}</span></div>
+    <div class="row"><span>Actividades atrasadas</span><span class="v ${nAtr?'c-bad':''}">${nAtr}</span></div>
+    ${dl_.length?`<div class="row"><span>Días detenidos atribuibles al cliente</span><span class="v">${dCli}</span></div><div class="row"><span>Días detenidos atribuibles a SIGPER u otros</span><span class="v">${dSig}</span></div>
+    ${dl_.map(d=>`<div class="row"><span>${esc(d.causa)} <span class="meta">· ${d.cli?'cliente':'no atribuible al cliente'}</span></span><span class="v">${d.dias} d</span></div>`).join('')}`:'<p class="meta">Sin detenciones registradas.</p>'}</div>`;
+  const C=o.comb,mes=today.toLocaleDateString('es-CL',{month:'long'});
+  const comb=o.lic||!(C.n||o.equipos.length)?'':`<div class="sec"><h3>Combustible de ${esc(mes)}</h3><span class="meta">${C.n} carga${C.n===1?'':'s'}</span></div><div class="card">
+    <div class="row"><span>Litros</span><span class="v">${Math.round(C.litros).toLocaleString('es-CL')} L</span></div><div class="row"><span>Monto</span><span class="v">${clp(C.monto)}</span></div>
+    ${C.recobrar!=null?`<div class="row"><span>Por recobrar al cliente<br><small class="meta">monto + ${clp(C.recargo)} por litro</small></span><span class="v">${clp(C.recobrar)}</span></div>`:'<p class="meta">Esta obra no cobra combustible al cliente (Recargo por litro en Maestros vacío o 0).</p>'}
+    <p class="meta">Fuente: ${esc(C.fuente)}.</p></div>`;
   P.innerHTML=`<div class="meta">${esc(o.id)} · ${esc(ESCENA_N[o.tipo])}${o.escFuente!=='Maestros'?' (escena propuesta)':''} · terreno ${esc(BASES[baseDe(o,o.fr)][0].toLowerCase())}</div><h2>${esc(o.nombre)}</h2>
   <div class="meta">${esc(o.cliente)} · ${esc(o.comuna||'sin comuna')} · ${stPill(o)}</div>
-  <div class="kpis"><div class="kpi"><b>${o.lic?'—':term?'Terminada':o.avance+'%'}</b><span>avance físico${term&&o.avPlan!=null?' (planilla: '+o.avPlan+'%)':''}</span></div><div class="kpi"><b>${R.porCobrar!=null?clp(R.porCobrar):'—'}</b><span>por cobrar (neto)</span></div><div class="kpi"><b>${pct(R.margenReal)}</b><span>margen real (est. ${pct(R.margenEst)})</span></div></div>
-  ${a.map(x=>`<div class="alert"><span class="chip c-${x[0]}"></span><span>${esc(x[1])}</span></div>`).join('')}
+  <div class="kpis">${kpis}</div>
+  ${a.filter(x=>!(o.prox&&o.prox.venc&&/^Hito vencido/.test(x[1]))).map(x=>`<div class="alert"><span class="chip c-${x[0]}"></span><span>${esc(x[1])}</span></div>`).join('')}
+  ${prox}${plata}${atrasos}
   <div class="sec"><h3>Frentes de trabajo</h3><span class="meta" id="simLbl">${o.lic?'Simulación':'Avance real'}</span></div>
   <input type="range" id="sim" min="0" max="100" value="${o.lic?0:o.avance}" aria-label="Simular el avance de toda la obra">
-  ${o.fr.map(f=>{const md=MOD.find(m=>m.id===f.mod);return`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(f.k)}</b><span class="meta">${esc(md.n)}</span></div>
+  ${o.fr.map(f=>{const md=MOD.find(m=>m.id===f.mod);return`<div class="card ${f.atr?'atr':''}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(f.k)}</b><span class="meta">${esc(md.n)}</span></div>${f.atr?`<div class="meta c-bad"><b>${f.atr} actividad${f.atr>1?'es':''} atrasada${f.atr>1?'s':''}</b></div>`:''}
     ${f.acts.length?`<div class="bar"><i class="${(o.lic?0:f.p)>=1?'ok':''}" style="width:${Math.round((o.lic?0:f.p)*100)}%"></i></div><div class="meta"><span class="pct">${Math.round((o.lic?0:f.p)*100)}%</span> · ${esc(etapa(md,o.lic?0:f.p))}</div>`:`<div class="meta">${f.mod==='arriendo'?o.equipos.length+' equipos asignados en SIGPER_Equipos':'Sin actividades de este frente en la planilla'}</div>`}
-    ${f.acts.map(h=>`<div class="hito ${h.pct>=1?'done':h.pct>0?'now':''}" style="--p:${Math.round((h.pct||0)*100)}%"><span class="ck">${h.pct>=1?'✓':''}</span><span>${esc(h.n)}<br><small class="meta">A${h.tA}${h.tF==='nombre'?' (deducido del nombre)':''} · ${fd(h.ini)} → ${fd(h.fin)}</small></span><span class="pct">${Math.round((h.pct||0)*100)}%</span></div>`).join('')}</div>`}).join('')}
+    ${f.acts.map(h=>`<div class="hito ${h.pct>=1?'done':h.pct>0?'now':''}" style="--p:${Math.round((h.pct||0)*100)}%"><span class="ck">${h.pct>=1?'✓':''}</span><span>${esc(h.n)}<br><small class="meta">A${h.tA}${h.tF==='nombre'?' (deducido del nombre)':''} · ${fd(h.ini)} → ${fd(h.fin)}${h.atr?` · <b class="c-bad">atrasada${h.finEst&&h.fin&&h.finEst>h.fin?' (fin estimado '+fd(h.finEst)+')':''}</b>`:''}</small></span><span class="pct">${Math.round((h.pct||0)*100)}%</span></div>`).join('')}</div>`}).join('')}
   ${sinTipo?`<p class="meta">${sinTipo} actividad${sinTipo>1?'es':''} sin "Tipo de actividad": su módulo se dedujo del nombre.</p>`:''}
   <div class="sec"><h3>Equipos asignados</h3><span class="meta">toca uno en la escena</span></div>
   <div class="card">${o.equipos.map(e=>`<div class="row"><span>${esc(e.tipoN)}<br><small class="meta">${esc(e.pat)} · ${esc(e.prov||'')}</small></span><span class="v">${e.min&&e.hrs!=null?Math.round(e.hrs)+'/'+e.min+' h ':''}<span class="chip ${e.est==='Operativo'?'c-ok':'c-bad'}">${esc(e.estTxt)}</span></span></div>`).join('')||'<p class="meta">Sin equipos asignados en SIGPER_Equipos.</p>'}</div>
   <div class="sec"><h3>Personal</h3></div><div class="card">${o.personal.map(p=>`<div class="row"><span>${esc(p.n)}</span><span class="v">${esc(p.cargo||p.r)}</span></div>`).join('')||'<p class="meta">Sin personal asignado a esta obra en SIGPER_Remuneraciones.</p>'}</div>
-  ${fin.length?`<div class="sec"><h3>Finanzas</h3><span class="meta">neto</span></div><div class="card">${fin.map(([k,v])=>`<div class="row"><span>${k}</span><span class="v">${clp(v)}</span></div>`).join('')}</div>`:''}
+  ${comb}
   <p class="meta" style="margin-top:14px">Las máquinas dentro de cada frente ilustran la actividad. Las reales están en el sector "Equipos asignados". Fuente: ${link}${o.file&&o.file.modifiedTime?' · modificada '+new Date(o.file.modifiedTime).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}.</p>`;
   let tm=null;const sim=$('#sim');sim.oninput=()=>{const v=+sim.value,real=v===(o.lic?0:o.avance);cur.sim=real?null:v/100;$('#simLbl').textContent=real?(o.lic?'Simulación':'Avance real'):'Simulación: '+v+'%';clearTimeout(tm);tm=setTimeout(()=>buildLot(o),60)}}
 
