@@ -39,3 +39,13 @@ Límite de cama: con `R` mayor que unos 355 mm el brazo ya no cabe en diagonal y
 - Cubre una curva completa de vía (36°) y se fija con 2 pines en los enchufes del segmento B que tapa.
 - Espacio libre interior: unos 10 cm de alto y 6 cm de ancho. Para cambiarlo: `python3 gen/gen_tunel_piedra.py ALTO ANCHO tunel_piedra_geo.scad` y volver a exportar.
 - Se imprime parado sobre su base, sin soportes. Gris, o blanco y pintado.
+
+## Decoraciones detalladas (cada pieza de un solo color)
+| Archivo | Color sugerido | Notas |
+|---|---|---|
+| `deco_mono_nieve.stl` | Blanco | 1 pieza, sin soportes. Ojos y boca grabados: se pueden marcar con plumón |
+| `deco_cartel_letrero.stl` | Verde o rojo | Se imprime acostado. Opcional: en Bambu Studio, agrega un cambio de color en la capa de 3 mm y las letras salen de otro color con la misma impresora |
+| `deco_cartel_base.stl` | Igual al letrero | Los postes del letrero entran a presión en sus ranuras |
+| `deco_puente.stl` | Rojo o gris oscuro | Se monta así: saca un segmento B del anillo, deslízalo dentro del puente y vuelve a ponerlo |
+
+El muñeco y el cartel van con un `pin.stl` en cualquier enchufe. El texto del cartel se cambia en `deco_figuras.scad` (`texto_cartel`).
