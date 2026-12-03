@@ -143,11 +143,18 @@ form,.stack{display:grid;gap:16px;padding-bottom:20px}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,30px);opacity:0;background:var(--inv);color:var(--invt);padding:12px 18px;border-radius:16px;font-weight:700;transition:.4s cubic-bezier(.2,.8,.2,1);z-index:50;pointer-events:none;white-space:nowrap}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .spark{position:fixed;z-index:60;font-size:22px;pointer-events:none;line-height:0}
+body{padding-top:0}.moved{position:sticky;top:0;z-index:40;padding:10px max(4vw,12px) 0}
+.mv{border-radius:22px;padding:16px;display:grid;gap:8px;max-width:720px;margin:0 auto;box-shadow:0 0 0 3px #ff8fb1,var(--sh);animation:mvIn .7s cubic-bezier(.2,1.3,.4,1)}
+.mv b{font:800 20px Outfit,sans-serif}.mv span{font-size:15px}.mv small{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.mvbtn{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:50px}
+@keyframes mvIn{from{opacity:0;transform:translateY(-20px)}}
+#wf,#saveBtn{display:none!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div class="bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="moved" role="alert"><div class="mv glass"><b>Esta versión ya no se usa</b><span>Todo se mudó a «Nuestras aventuras», con sus restaurantes, salidas y películas. Lo que guarden aquí no aparece allá.</span><a class="save mvbtn" href="https://claude.ai/artifact/TjPoSLZ9va8TScVmnREkaj" target="_blank" rel="noopener">Abrir Nuestras aventuras ›</a><small>Link: claude.ai/artifact/TjPoSLZ9va8TScVmnREkaj · Esta página queda solo para consultar.</small></div></div>
 <svg width="0" height="0" style="position:absolute"><symbol id="st" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.6l2.85 6.03 6.6.8-4.87 4.53 1.25 6.54L12 17.3l-5.83 3.2 1.25-6.54L2.55 9.43l6.6-.8z"/></symbol></svg>
 <header><div class="wrap">
   <div class="top"><h1>Nuestra mesa</h1>
@@ -237,7 +244,7 @@ const img=id=>'/_blob/'+encodeURIComponent(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const DEFW=Object.fromEntries(C.map(([k])=>[k,1]));
 
-let db=null,assets=null,places=[],reviews=[],names={a:'Persona 1',b:'Persona 2'},W={...DEFW},me=store.get('mesa-yo')||'a',readOnly=false;
+let db=null,assets=null,places=[],reviews=[],names={a:'Persona 1',b:'Persona 2'},W={...DEFW},me=store.get('mesa-yo')||'a',readOnly=true;
 let city='Todas',sort='nota',query='',openPid=null,rkC='total',rkT='Todo',rkCity='Todas';
 const slotName=s=>s==='j'?'Los dos':(names[s]||'');
 const visited=()=>places.filter(p=>p.status!=='wish');
