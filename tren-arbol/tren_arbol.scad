@@ -15,7 +15,7 @@ R            = 345;   // radio LÍNEA CENTRAL: (72 cm exterior − 3 cm de vía)
 via_ancho    = 30;    // ancho total de la vía incluyendo los "dientes" de los durmientes (mm)
 
 // ---------- Ajustes de impresión ----------
-holgura      = 0.25;  // juego por lado en colas de milano (subir a 0.3 si quedan duras)
+holgura      = 0.15;  // juego por lado en colas de milano (0.25 quedó suelto en la prueba)
 holgura_poste= 0.3;   // juego por lado entre buje y poste
 via_holgura  = 1.5;   // juego por lado entre vía y canal
 
