@@ -29,17 +29,21 @@ alma_w    = 5;                // ancho del alma (nervio vertical)
 alma_raiz = 9;                // alma más ancha en la raíz
 pad       = 20;               // placa en la punta del brazo
 // cola de milano brazo -> segmento A (horizontal, radial: traba hacia arriba)
-cb_m      = 6;     // ancho abajo (boca)
-cb_t      = 9;     // ancho arriba
-cb_h      = 4;     // alto de la lengüeta
-cb_blk_L  = 26;    // largo tangencial del bloque central del segmento A
+cb_m      = 8;     // ancho abajo (boca)
+cb_t      = 12;    // ancho arriba
+cb_h      = 4.2;   // alto de la lengüeta
+cb_blk_L  = 32;    // largo tangencial del bloque central del segmento A
+cb_ext    = 10;    // el bloque central se alarga hacia el tronco: unión de ~19 mm
+// Uniones en CUÑA (brazo-buje y brazo-segmento): entran holgadas y se aprietan al llegar al tope
+cuna      = 0.3;   // ± ajuste por lado entre la entrada y el tope
+cuna_c0   = 0.05;  // juego final por lado ya encajado
 
 hub_r     = 45;               // radio exterior del buje (Ø90)
 hub_piso  = 3;
 hub_h     = brazo_h + hub_piso;
-ranura_d  = 12;               // profundidad radial de la cola de milano del brazo
-ranura_a  = 8;                // ancho en la boca
-ranura_b  = 12;               // ancho al fondo
+ranura_d  = 16;               // profundidad radial de la cola de milano del brazo
+ranura_a  = 10;               // ancho en la boca
+ranura_b  = 15;               // ancho al fondo
 
 piso      = 3;                // espesor del piso del anillo
 labio     = 3;                // alto del borde lateral sobre el piso (vía ≈2 mm de alto)
@@ -69,9 +73,14 @@ module cola2d(xc, a, b, d) {
 }
 
 // ---------------- BUJE ----------------
-module ranura_brazo2d() {   // en eje +X
+module ranura_brazo2d() {   // en eje +X (trapecio convexo: sirve para hull)
+    k = (ranura_b-ranura_a)/2/ranura_d;   // estrechamiento por mm
     polygon([[hub_r-ranura_d,-ranura_b/2],[hub_r-ranura_d,ranura_b/2],
-             [hub_r,ranura_a/2],[hub_r+2,ranura_a/2],[hub_r+2,-ranura_a/2],[hub_r,-ranura_a/2]]);
+             [hub_r+2,ranura_a/2-2*k],[hub_r+2,-ranura_a/2+2*k]]);
+}
+// sólido en cuña: offset que va de g0 (abajo) a g1 (arriba)
+module cuna_vertical(h, g0, g1) {
+    hull() { linear_extrude(0.01) offset(delta=g0) children(); translate([0,0,h-0.01]) linear_extrude(0.01) offset(delta=g1) children(); }
 }
 module buje_solido() {
     difference() {
@@ -79,7 +88,8 @@ module buje_solido() {
         // (el redondeo interior queda dentro del agujero del poste)
         translate([0,0,-1]) cylinder(d=poste_d+2*holgura_poste, h=hub_h+2);
         for (i=[0:n_brazos-1]) rotate(i*360/n_brazos)
-            translate([0,0,hub_piso]) linear_extrude(hub_h) ranura_brazo2d();
+            translate([0,0,hub_piso]) cuna_vertical(brazo_h, -cuna+cuna_c0, cuna+cuna_c0) ranura_brazo2d();
+            translate([0,0,hub_piso+brazo_h-0.02]) linear_extrude(5) offset(delta=cuna+cuna_c0) ranura_brazo2d();
         // chaflán de entrada al poste
         translate([0,0,-0.01]) cylinder(d1=poste_d+2*holgura_poste+2, d2=poste_d+2*holgura_poste, h=1);
     }
@@ -114,8 +124,8 @@ module perfil_brazo2d(w) {   // (y, z) redondeado
     translate([-ala_w/2+1, 0]) square([ala_w-2, 1]);
 }
 module brazo() {
-    x0 = hub_r; x1 = R + pad/2; xp = r_in-blk-2;
-    linear_extrude(brazo_h) offset(delta=-holgura) ranura_brazo2d();
+    x0 = hub_r; x1 = R + pad/2; xp = r_in-blk-cb_ext-2;
+    intersection() { cuna_vertical(brazo_h, -cuna, cuna) ranura_brazo2d(); translate([0,-50,0]) cube([hub_r+0.5,100,50]); }
     hull() {   // raíz más ancha que se afina
         translate([x0,0,0]) rotate([90,0,90]) linear_extrude(1) perfil_brazo2d(alma_raiz);
         translate([x0+80,0,0]) rotate([90,0,90]) linear_extrude(1) perfil_brazo2d(alma_w);
@@ -126,11 +136,16 @@ module brazo() {
         linear_extrude(brazo_h-1) translate([xp,-pad/2]) offset(r=4) offset(r=-4) square([x1-xp, pad]);
         linear_extrude(brazo_h) translate([xp+1,-pad/2+1]) offset(r=3) offset(r=-3) square([x1-xp-2, pad-2]);
     }
-    translate([r_in-blk+0.5, 0, brazo_h]) rotate([90,0,90])
-        linear_extrude(blk-3) offset(delta=-holgura) cola_brazo2d();
+    translate([0, 0, brazo_h]) cola_cuna(r_in-blk-cb_ext+0.5, r_in-2.5, 0);
 }
-module cola_brazo2d() {   // en plano (y,z), boca abajo
-    polygon([[-cb_m/2,-1],[cb_m/2,-1],[cb_m/2,0],[cb_t/2,cb_h],[-cb_t/2,cb_h]]);
+module cola_brazo2d() {   // en plano (y,z), boca abajo (trapecio convexo)
+    k = (cb_t-cb_m)/2/cb_h;
+    polygon([[-cb_m/2+k,-1],[cb_m/2-k,-1],[cb_t/2,cb_h],[-cb_t/2,cb_h]]);
+}
+// cola de milano radial en cuña: más ancha en la entrada (hacia el tronco), justa en el tope
+function g_cuna(x) = let(xo=r_in-blk-cb_ext, xc=r_in-2) cuna - 2*cuna*(x-xo)/(xc-xo);
+module cola_cuna(xa, xb, extra) {
+    hull() for (x=[xa, xb]) translate([x,0,0]) rotate([90,0,90]) linear_extrude(0.01) offset(delta=g_cuna(x)+extra) cola_brazo2d();
 }
 // perfil transversal redondeado (r, z): piso + banda interior + banda exterior
 module perfil_anillo2d() {
@@ -173,12 +188,13 @@ module colas_seg(extra=0, hacia_fuera=true) {
 module seg_a() {   // apoyado en un brazo: hembras en ambos extremos + bloque central con ranura
     ac = cb_blk_L/(r_in-blk/2)*180/PI/2;
     difference() {
-        seg_base();
+        union() { seg_base(); hull() {   // bloque central alargado hacia el tronco
+            sector(r_in-blk-cb_ext, r_in-blk+1, -ac, ac, piso+labio-1);
+            sector(r_in-blk-cb_ext+1, r_in-blk+1, -ac+0.15, ac-0.15, piso+labio); } }
         colas_seg(holgura, false);
         enchufes();
-        // ranura abierta hacia el centro del árbol y por abajo, cerrada hacia afuera
-        translate([r_in-blk-1, 0, 0]) rotate([90,0,90])
-            linear_extrude(blk-1) offset(delta=holgura) cola_brazo2d();
+        // ranura abierta hacia el centro del árbol y por abajo, cerrada hacia afuera (en cuña)
+        cola_cuna(r_in-blk-cb_ext-1.5, r_in-2, cuna_c0);
     }
 }
 module seg_b() {   // colgado entre dos A: machos en ambos extremos
@@ -224,7 +240,8 @@ else if (parte=="choque_brazo") intersection() { buje_solido(); translate([0,0,h
 else if (parte=="union") { color("Firebrick") seg_a(); color("IndianRed") rotate(paso) translate([0,0,25]) seg_b(); color("Gold") translate([0,0,-brazo_h-15]) brazo(); }
 else if (parte=="buje_exp") { color("SteelBlue") buje_a(); color("LightSteelBlue") translate([0,0,45]) buje_b(); color("ForestGreen",0.4) translate([0,0,-40]) cylinder(d=poste_d,h=160); for(i=[0:n_brazos-1]) color("Gold") rotate(i*360/n_brazos) translate([30,0,hub_piso+(i<3?0:45)+25]) intersection(){brazo(); translate([0,-20,0]) cube([150,40,40]);} }
 else if (parte=="via") { ensamble(); color("DimGray") translate([0,0,hub_h+piso]) difference(){cylinder(r=R+via_ancho/2,h=2,$fn=200); translate([0,0,-1]) cylinder(r=R-via_ancho/2,h=4,$fn=200);} }
-else if (parte=="prueba2") { translate([-(r_in-blk),0,0]) intersection(){seg_a(); translate([r_in-blk-1,-20,-1]) cube([30,40,20]);} translate([-(r_in-blk)+40,0,0]) intersection(){brazo(); translate([r_in-blk-2,-15,-1]) cube([30,30,40]);} }
+else if (parte=="prueba2") { translate([-(r_in-blk),0,0]) intersection(){seg_a(); translate([r_in-blk-cb_ext-1,-22,-1]) cube([28,44,20]);} translate([-(r_in-blk)+40,0,0]) intersection(){brazo(); translate([r_in-blk-cb_ext-2,-15,-1]) cube([30,30,40]);} }
+else if (parte=="prueba3") { intersection(){ buje_a(); rotate(60) translate([20,-14,-1]) cube([40,28,40]); } translate([-20,-50,0]) intersection(){ brazo(); translate([0,-15,-1]) cube([hub_r+18,30,40]); } }
 else if (parte=="choque_cb") intersection(){ seg_a(); translate([0,0,-brazo_h]) brazo(); }
 else if (parte=="perno") { color("Firebrick") translate([-25,0,22]) intersection(){seg_a(); translate([R-70,-40,-1]) cube([100,80,20]);} color("Gold") translate([0,0,-brazo_h]) intersection(){brazo(); translate([R-110,-30,-1]) cube([140,60,40]);} }
 else if (parte!="none") ensamble();

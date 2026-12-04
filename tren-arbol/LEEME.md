@@ -6,6 +6,7 @@ Modelo paramétrico: `tren_arbol.scad`. Los STL listos para imprimir están en `
 | Archivo | Cantidad | Notas |
 |---|---|---|
 | `prueba2.stl` | 1 | Prueba del calce brazo–segmento (punta de brazo + bloque central) |
+| `prueba3.stl` | 1 | Prueba del calce brazo–buje (trozo de buje + raíz de brazo) |
 | `prueba.stl` | 1 | **Imprime esta primero**: comprueba el canal de la vía y el calce de las colas de milano |
 | `buje_a.stl` + `buje_b.stl` | 1 de cada | Abrazadera partida para el poste de Ø23 |
 | `brazo.stl` | 6 | Va en diagonal sobre la cama |
@@ -49,3 +50,9 @@ Límite de cama: con `R` mayor que unos 355 mm el brazo ya no cabe en diagonal y
 | `deco_puente.stl` | Rojo o gris oscuro | Se monta así: saca un segmento B del anillo, deslízalo dentro del puente y vuelve a ponerlo |
 
 El muñeco y el cartel van con un `pin.stl` en cualquier enchufe. El texto del cartel se cambia en `deco_figuras.scad` (`texto_cartel`).
+
+## Uniones en cuña (brazo–buje y brazo–segmento)
+Las dos uniones del brazo son colas de milano ligeramente cónicas: entran holgadas y se aprietan solas al llegar al tope, sin quedar con juego.
+- Brazo → buje: se baja el brazo hasta el fondo de la ranura.
+- Brazo → segmento: se desliza el segmento hacia afuera hasta el tope. La unión mide unos 19 mm de largo.
+- Si quedan muy duras, sube `cuna_c0` en `tren_arbol.scad`; si quedan sueltas, bájalo.
