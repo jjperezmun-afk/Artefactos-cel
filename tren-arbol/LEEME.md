@@ -5,7 +5,7 @@ Modelo paramétrico: `tren_arbol.scad`. Los STL listos para imprimir están en `
 ## Piezas
 | Archivo | Cantidad | Notas |
 |---|---|---|
-| `prueba2.stl` | 1 | Prueba del calce brazo–segmento (punta de brazo + bloque central) |
+| `prueba4.stl` | 1 | **v2 (anillo 67,9 cm)**: trozo de seg A nuevo; pruébalo en un brazo que ya tienes antes de imprimir los 12 |
 | `prueba3.stl` | 1 | Prueba del calce brazo–buje (trozo de buje + raíz de brazo) |
 | `prueba.stl` | 1 | **Imprime esta primero**: comprueba el canal de la vía y el calce de las colas de milano |
 | `buje_a.stl` + `buje_b.stl` | 1 de cada | Abrazadera partida para el poste de Ø23 |
@@ -56,3 +56,12 @@ Las dos uniones del brazo son colas de milano ligeramente cónicas: entran holga
 - Brazo → buje: se baja el brazo hasta el fondo de la ranura.
 - Brazo → segmento: se desliza el segmento hacia afuera hasta el tope. La unión mide unos 19 mm de largo.
 - Si quedan muy duras, sube `cuna_c0` en `tren_arbol.scad`; si quedan sueltas, bájalo.
+
+## v2 — anillo corregido al tamaño real de la vía
+
+La vía mide **67,9 cm de diámetro exterior** (26,75 pulgadas), no 72 cm. Radio de la línea central: `R = 325` (antes 345).
+
+- **Se mantienen** buje y brazos v1 (`R_brazo = 345`). El seg A nuevo lleva la ranura en la misma posición de antes, ahora bajo el piso del canal; por eso el piso del anillo pasa de 3 a 7 mm.
+- **Reimprimir:** 6 `seg_a.stl` + 6 `seg_b.stl` (v2), `tunel_piedra.stl` y `deco_puente.stl` (dependen del radio).
+- **Sin cambios:** pines, muñeco de nieve y cartel.
+- Montaje: igual que antes. Primero los A sobre los brazos (se meten desde el lado del tronco y se empujan hacia afuera hasta el tope); después se bajan los B entre ellos.

@@ -1,14 +1,14 @@
 """Genera tunel_piedra_geo.scad: perfil del túnel de piedra y la lista de piedras.
 Uso: python3 gen/gen_tunel_piedra.py [alto_libre_mm] [ancho_libre_mm]"""
-import sys, math, random
+import sys, math, random, os
 from shapely.geometry import Polygon, LineString, box
 from shapely.ops import unary_union
 
-R = 345.0
+R = float(os.environ.get('R', 325.0))      # radio línea central (igual que tren_arbol.scad)
 ALTO = float(sys.argv[1]) if len(sys.argv) > 1 else 100.0   # altura libre desde la base del anillo
 ANCHO = float(sys.argv[2]) if len(sys.argv) > 2 else 60.0   # ancho libre sobre la vía
 SPAN = 36.0                     # grados (cubre una curva completa del tren)
-ZB = 6.0                        # cima de las bandas del anillo
+ZB = float(os.environ.get('ZB', 10.0))  # cima de las bandas del anillo (piso+labio)
 W0 = 19.5                       # medio ancho del hueco a la altura de las bandas
 T = 6.0                         # espesor del muro (núcleo)
 random.seed(7)

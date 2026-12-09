@@ -11,7 +11,9 @@ parte = "ensamble";
 
 // ---------- MEDIDAS A VERIFICAR (las del usuario) ----------
 poste_d      = 23;    // diámetro del poste central del árbol (mm)
-R            = 345;   // radio LÍNEA CENTRAL: (72 cm exterior − 3 cm de vía) / 2
+R            = 325;   // radio LÍNEA CENTRAL: (67,9 cm exterior medido − 3 cm de vía) / 2
+R_brazo      = 345;   // radio para el que se imprimieron los brazos (v1). Se mantienen: el seg A
+                      // lleva la ranura en la posición vieja, bajo el piso del canal.
 via_ancho    = 30;    // ancho total de la vía incluyendo los "dientes" de los durmientes (mm)
 
 // ---------- Ajustes de impresión ----------
@@ -45,7 +47,7 @@ ranura_d  = 16;               // profundidad radial de la cola de milano del bra
 ranura_a  = 10;               // ancho en la boca
 ranura_b  = 15;               // ancho al fondo
 
-piso      = 3;                // espesor del piso del anillo
+piso      = (R==R_brazo) ? 3 : 7;  // con brazos v1 y anillo más chico la ranura queda bajo el piso: piso grueso
 labio     = 3;                // alto del borde lateral sobre el piso (vía ≈2 mm de alto)
 pared     = 2.4;
 blk       = 12;               // ancho radial de los bloques de unión
@@ -58,6 +60,7 @@ $fn = 64;
 canal  = via_ancho + 2*via_holgura;
 r_in   = R - canal/2 - pared;
 r_out  = R + canal/2 + pared;
+rb_in  = R_brazo - canal/2 - pared;   // r_in que usan los brazos
 paso   = 360/n_seg;
 
 // ---------------- utilidades ----------------
@@ -124,7 +127,7 @@ module perfil_brazo2d(w) {   // (y, z) redondeado
     translate([-ala_w/2+1, 0]) square([ala_w-2, 1]);
 }
 module brazo() {
-    x0 = hub_r; x1 = R + pad/2; xp = r_in-blk-cb_ext-2;
+    x0 = hub_r; x1 = R_brazo + pad/2; xp = rb_in-blk-cb_ext-2;
     intersection() { cuna_vertical(brazo_h, -cuna, cuna) ranura_brazo2d(); translate([0,-50,0]) cube([hub_r+0.5,100,50]); }
     hull() {   // raíz más ancha que se afina
         translate([x0,0,0]) rotate([90,0,90]) linear_extrude(1) perfil_brazo2d(alma_raiz);
@@ -136,14 +139,14 @@ module brazo() {
         linear_extrude(brazo_h-1) translate([xp,-pad/2]) offset(r=4) offset(r=-4) square([x1-xp, pad]);
         linear_extrude(brazo_h) translate([xp+1,-pad/2+1]) offset(r=3) offset(r=-3) square([x1-xp-2, pad-2]);
     }
-    translate([0, 0, brazo_h]) cola_cuna(r_in-blk-cb_ext+0.5, r_in-2.5, 0);
+    translate([0, 0, brazo_h]) cola_cuna(rb_in-blk-cb_ext+0.5, rb_in-2.5, 0);
 }
 module cola_brazo2d() {   // en plano (y,z), boca abajo (trapecio convexo)
     k = (cb_t-cb_m)/2/cb_h;
     polygon([[-cb_m/2+k,-1],[cb_m/2-k,-1],[cb_t/2,cb_h],[-cb_t/2,cb_h]]);
 }
 // cola de milano radial en cuña: más ancha en la entrada (hacia el tronco), justa en el tope
-function g_cuna(x) = let(xo=r_in-blk-cb_ext, xc=r_in-2) cuna - 2*cuna*(x-xo)/(xc-xo);
+function g_cuna(x) = let(xo=rb_in-blk-cb_ext, xc=rb_in-2) cuna - 2*cuna*(x-xo)/(xc-xo);
 module cola_cuna(xa, xb, extra) {
     hull() for (x=[xa, xb]) translate([x,0,0]) rotate([90,0,90]) linear_extrude(0.01) offset(delta=g_cuna(x)+extra) cola_brazo2d();
 }
@@ -188,13 +191,13 @@ module colas_seg(extra=0, hacia_fuera=true) {
 module seg_a() {   // apoyado en un brazo: hembras en ambos extremos + bloque central con ranura
     ac = cb_blk_L/(r_in-blk/2)*180/PI/2;
     difference() {
-        union() { seg_base(); hull() {   // bloque central alargado hacia el tronco
+        union() { seg_base(); if (R==R_brazo) hull() {   // bloque central alargado hacia el tronco
             sector(r_in-blk-cb_ext, r_in-blk+1, -ac, ac, piso+labio-1);
             sector(r_in-blk-cb_ext+1, r_in-blk+1, -ac+0.15, ac-0.15, piso+labio); } }
         colas_seg(holgura, false);
         enchufes();
         // ranura abierta hacia el centro del árbol y por abajo, cerrada hacia afuera (en cuña)
-        cola_cuna(r_in-blk-cb_ext-1.5, r_in-2, cuna_c0);
+        cola_cuna(min(rb_in-blk-cb_ext, r_in-blk)-1.5, rb_in-2, cuna_c0);
     }
 }
 module seg_b() {   // colgado entre dos A: machos en ambos extremos
@@ -230,7 +233,7 @@ module ensamble() {
 // orientación de impresión: piso sobre la cama
 if (parte=="buje_a") buje_a();
 else if (parte=="buje_b") buje_b();
-else if (parte=="brazo") rotate(45) translate([-(hub_r-ranura_d + R+pad/2)/2,0,0]) brazo(); // diagonal en la cama
+else if (parte=="brazo") rotate(45) translate([-(hub_r-ranura_d + R_brazo+pad/2)/2,0,0]) brazo(); // diagonal en la cama
 else if (parte=="seg_a") translate([-R,0,0]) seg_a();
 else if (parte=="seg_b") translate([-R,0,0]) seg_b();
 else if (parte=="prueba") rotate(-paso/2) translate([-R,0,0]) prueba();
@@ -242,6 +245,7 @@ else if (parte=="buje_exp") { color("SteelBlue") buje_a(); color("LightSteelBlue
 else if (parte=="via") { ensamble(); color("DimGray") translate([0,0,hub_h+piso]) difference(){cylinder(r=R+via_ancho/2,h=2,$fn=200); translate([0,0,-1]) cylinder(r=R-via_ancho/2,h=4,$fn=200);} }
 else if (parte=="prueba2") { translate([-(r_in-blk),0,0]) intersection(){seg_a(); translate([r_in-blk-cb_ext-1,-22,-1]) cube([28,44,20]);} translate([-(r_in-blk)+40,0,0]) intersection(){brazo(); translate([r_in-blk-cb_ext-2,-15,-1]) cube([30,30,40]);} }
 else if (parte=="prueba3") { intersection(){ buje_a(); rotate(60) translate([20,-14,-1]) cube([40,28,40]); } translate([-20,-50,0]) intersection(){ brazo(); translate([0,-15,-1]) cube([hub_r+18,30,40]); } }
+else if (parte=="prueba4") translate([-R,0,0]) intersection(){ seg_a(); sector(0, 999, -4, 4, 50); }   // trozo de A nuevo para probar en un brazo v1
 else if (parte=="choque_cb") intersection(){ seg_a(); translate([0,0,-brazo_h]) brazo(); }
 else if (parte=="perno") { color("Firebrick") translate([-25,0,22]) intersection(){seg_a(); translate([R-70,-40,-1]) cube([100,80,20]);} color("Gold") translate([0,0,-brazo_h]) intersection(){brazo(); translate([R-110,-30,-1]) cube([140,60,40]);} }
 else if (parte!="none") ensamble();
