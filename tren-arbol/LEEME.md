@@ -77,3 +77,15 @@ La vía mide **67,9 cm de diámetro exterior** (26,75 pulgadas), no 72 cm. Radio
 - Va centrada sobre cualquier segmento (A o B); la ventana grande mira hacia **afuera** del árbol.
 - El techo se apoya sobre los frentes y lo centran dos costillas interiores: se saca levantándolo.
 - Puerta: 58 mm de ancho y 92 mm de alto libre sobre las bandas.
+
+## Granero navideño (2 colores) — `granero_tunel.scad`
+
+| Archivo | Color | Cómo imprimir |
+|---|---|---|
+| `granero_cuerpo.stl` | Rojo | Parado, base en la cama, sin soportes |
+| `granero_techo.stl` | Blanco | Parado sobre un extremo (tal como sale el STL), sin soportes |
+| `granero_marcos.stl` | Blanco | Plano, cara vista en la cama: fachada con puertas abiertas en X, marco trasero, 2 ventanitas de altillo y marco de la ventana lateral |
+| `pin.stl` | — | 2 pines para fijarlo a los enchufes del segmento |
+
+- Los marcos se calzan a presión con pestañas en agujeros del cuerpo (una gota de pegamento si quedan sueltos).
+- La ventana grande va hacia **afuera** del árbol. Puerta: 58 × 90 mm libres sobre las bandas.
