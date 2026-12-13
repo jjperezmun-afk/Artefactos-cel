@@ -84,8 +84,10 @@ La vía mide **67,9 cm de diámetro exterior** (26,75 pulgadas), no 72 cm. Radio
 |---|---|---|
 | `granero_cuerpo.stl` | Rojo | Parado, base en la cama, sin soportes |
 | `granero_techo.stl` | Blanco | Parado sobre un extremo (tal como sale el STL), sin soportes |
-| `granero_marcos.stl` | Blanco | Plano, cara vista en la cama: fachada con puertas abiertas en X, marco trasero, 2 ventanitas de altillo y marco de la ventana lateral |
+| `granero_marcos.stl` | Blanco | Plano, cara vista en la cama: marcos de puerta (adelante y atrás), 2 ventanitas de altillo, marco de la ventana lateral y 4 X de las puertas |
+| `granero_hojas.stl` | Rojo | Plano: las 2 hojas de puerta |
 | `pin.stl` | — | 2 pines para fijarlo a los enchufes del segmento |
 
 - Los marcos se calzan a presión con pestañas en agujeros del cuerpo (una gota de pegamento si quedan sueltos).
 - La ventana grande va hacia **afuera** del árbol. Puerta: 58 × 90 mm libres sobre las bandas.
+- Puertas: a cada hoja se le calza una X blanca por cada cara. Para colgarla: mete la espiga larga (arriba) en el taco superior, levántala, baja la espiga corta en el taco inferior. Queda fija abierta a 70° del muro.

@@ -5,6 +5,7 @@
 //    pieza = "marcos"  → BLANCO. Fachada delantera (marco + puertas abiertas en X),
 //                        trasera (marco simple) y marcos de ventanas. Planas, cara vista
 //                        hacia la cama; se calzan con pestañas en agujeros del cuerpo.
+//    pieza = "hojas"   → ROJO.   2 hojas de puerta (planas). Cuelgan de las bisagras abiertas hacia afuera.
 //    pieza = "vista"   → montaje de referencia sobre el anillo
 //  Se fija al anillo con 2 pines sueltos (pin.stl) en los enchufes de un segmento.
 // =====================================================================
@@ -42,7 +43,7 @@ module puerta2d() { translate([-pw/2, base_h]) square([pw, ph-base_h]); }
 module altillo2d(e=0) { translate([0, lz]) offset(delta=e) { translate([-lw/2,0]) square([lw, lh-lw/2]); translate([0,lh-lw/2]) circle(lw/2); } }
 
 // ---------- posiciones de pestañas (x, z) en cada frente ----------
-pegs_frente = [[-(W/2-1.8), 12], [-(W/2-1.8), ph-6], [W/2-1.8, 12], [W/2-1.8, ph-6], [-pw/2-b/2, 50], [pw/2+b/2, 50], [0, ph+b/2]];
+pegs_frente = [[-pw/2-b/2, 20], [-pw/2-b/2, ph-6], [pw/2+b/2, 20], [pw/2+b/2, ph-6], [0, ph+b/2]];
 pegs_tras   = [[-pw/2-b/2, 20], [-pw/2-b/2, ph-6], [pw/2+b/2, 20], [pw/2+b/2, ph-6], [0, ph+b/2]];
 pegs_alt    = [[0, lz-b*0.4]];
 pegs_ven    = [[-(ven_w/2+b/2), ven_z+ven_h/2], [ven_w/2+b/2, ven_z+ven_h/2]];   // (y, z) en el muro lateral
@@ -58,7 +59,9 @@ module cuerpo_local() {
                 for (sx=[-1,1]) for (y=[-L/2+6 : 7 : L/2-5]) translate([sx*W/2, y, base_h+2]) rotate(45) translate([-0.7,-0.7,0]) cube([1.4,1.4,Hw-base_h-4]);
             }
             translate([-W/2, -L/2, 0]) cube([W, L, base_h]);
+            for (m=[0,1]) mirror([m,0,0]) bisagras();
         }
+        for (m=[0,1]) mirror([m,0,0]) agujeros_bisagra();
         for (s=[-1,1]) translate([0, s*L/2, 0]) rotate([90,0,0]) linear_extrude(4*t, center=true) { puerta2d(); altillo2d(); }
         translate([W/2, 0, ven_z+ven_h/2]) cube([20, ven_w, ven_h], center=true);
         // agujeros de las pestañas
@@ -70,6 +73,51 @@ module cuerpo_local() {
 module agujero(frente) {   // cuadrado, hacia adentro del muro
     a = peg + 2*peg_h;
     translate([-a/2, frente ? 0 : -(peg_l+0.6), -a/2]) cube([a, peg_l+0.6, a]);
+}
+
+// ---------- PUERTAS ABIERTAS HACIA AFUERA ----------
+// Cada hoja = panel ROJO + X BLANCA encima. Cuelga de dos bisagras (tacos rojos del cuerpo)
+// con dos espigas cuadradas: queda fija abierta a "abre" grados de la pared.
+abre  = 70;                    // ángulo de la hoja respecto de la pared (0 = pegada al muro)
+hx    = pw/2 + b + 3.3;        // eje de la bisagra (x)
+hy    = -L/2 - 3.5;            // eje de la bisagra (y), delante del muro
+hz0   = base_h + 0.5;          // base de la hoja
+hoja_w = 28; hoja_h = 80; hoja_e = 2.4;   // panel
+esp_b = 3;  esp_t = 7.5;       // largo espiga inferior y superior
+z_bis_t = hz0 + hoja_h + 4;    // base del taco superior (deja levantar la hoja para colgarla)
+e_x   = 1.6;                   // espesor de la X blanca
+module taco(z0, h) { translate([hx-3.5, -L/2-7, z0]) cube([7, 7.01, h]); }
+module bisagras() { taco(0, base_h); taco(z_bis_t, 6); }
+module agujeros_bisagra() {
+    a = peg + 2*peg_h;
+    for (zz=[[base_h-esp_b-0.5, esp_b+0.6], [z_bis_t-1, 8]]) translate([hx, hy, zz[0]]) rotate(-abre) translate([-a/2,-a/2,0]) cube([a, a, zz[1]]);
+}
+pegs_x = [[hoja_w*0.25, 6], [hoja_w*0.75, hoja_h-6], [hoja_w*0.75, 6], [hoja_w*0.25, hoja_h-6]];
+module panel_hoja() {   // plano: X = ancho (0 = eje bisagra), Y = alto, Z = espesor
+    difference() {
+        union() {
+            translate([-peg/2, 0, 0]) cube([hoja_w+peg/2, hoja_h, hoja_e]);
+            translate([-peg/2, -esp_b, 0]) cube([peg, esp_b+0.01, hoja_e]);
+            translate([-peg/2, hoja_h-0.01, 0]) cube([peg, esp_t, hoja_e]);
+        }
+        for (p=pegs_x) translate([p[0], p[1], -1]) translate([-(peg/2+peg_h), -(peg/2+peg_h), 0]) cube([peg+2*peg_h, peg+2*peg_h, hoja_e+2]);
+    }
+}
+module x_hoja(lado=0) {  // X blanca, plana; pestañas hacia +Z. lado 0/1: una para cada cara (pestañas en agujeros distintos)
+    x0 = b/2 - peg/2 + 0.4; x1 = hoja_w - b/2; z0 = b/2; z1 = hoja_h - b/2; zm = hoja_h/2;
+    linear_extrude(e_x) {
+        barra([x0,z0],[x1,z0]); barra([x0,z1],[x1,z1]); barra([x0,zm],[x1,zm]);
+        barra([x0,z0],[x0,z1]); barra([x1,z0],[x1,z1]);
+        for (za=[[z0,zm],[zm,z1]]) { barra([x0,za[0]],[x1,za[1]]); barra([x1,za[0]],[x0,za[1]]); }
+    }
+    for (p=[pegs_x[2*lado], pegs_x[2*lado+1]]) translate([p[0]-peg/2, p[1]-peg/2, e_x]) cube([peg, peg, hoja_e-0.3]);
+}
+module hoja_puesta(con_panel=true, con_x=true) {   // hoja derecha en su lugar (la izquierda es su espejo)
+    d = [cos(abre), -sin(abre)]; n = [-sin(abre), -cos(abre)];   // ancho y normal hacia adelante
+    multmatrix([[d[0],0,n[0],hx],[d[1],0,n[1],hy],[0,1,0,hz0],[0,0,0,1]]) {
+        if (con_panel) translate([0,0,-hoja_e/2]) panel_hoja();
+        if (con_x) { translate([0,0,hoja_e/2+e_x]) mirror([0,0,1]) x_hoja(0); translate([0,0,-hoja_e/2-e_x]) x_hoja(1); }
+    }
 }
 
 // ---------- MARCOS (blanco), en el plano (x, z) del frente; +Y = hacia el muro ----------
@@ -87,7 +135,7 @@ module con_pestanas(pegs) {
     for (p=pegs) translate([p[0], p[1], e_m]) translate([-peg/2,-peg/2,0]) cube([peg, peg, peg_l]);
 }
 // piezas planas (para imprimir): XY = plano del frente, Z = hacia el muro
-module fachada_frente() { con_pestanas(pegs_frente) { marco_puerta2d(); for (s=[-1,1]) hoja2d(s*(pw/2+b), s*(W/2-1.8)); } }
+module fachada_frente() { con_pestanas(pegs_frente) marco_puerta2d(); }
 module fachada_tras()   { con_pestanas(pegs_tras) marco_puerta2d(); }
 module marco_alt()      { con_pestanas(pegs_alt) marco_altillo2d(); }
 module marco_ven()      { con_pestanas(pegs_ven) difference() { translate([0, ven_z+ven_h/2]) square([ven_w+2*b, ven_h+2*b], center=true);
@@ -143,16 +191,21 @@ module cuerpo() { difference() { en_anillo() cuerpo_local(); negativo_anillo(); 
 
 if (pieza=="cuerpo") translate([-(R+dx), 0, -zb]) cuerpo();
 else if (pieza=="techo") translate([0, -z_alero-60, L/2+vuelo_l]) rotate([-90,0,0]) techo_local();
-else if (pieza=="marcos") {   // cara vista abajo (en la cama), pestañas hacia arriba
+else if (pieza=="marcos") {   // BLANCO. Cara vista abajo (en la cama), pestañas hacia arriba
     fachada_frente();
     translate([0, -lz+ph+18, 0]) marco_alt();
-    translate([W+8, 0, 0]) fachada_tras();
-    translate([W+8, -lz+ph+18, 0]) marco_alt();
-    translate([W+8, -(ven_z-b)+136, 0]) marco_ven();
+    translate([70, 0, 0]) fachada_tras();
+    translate([70, -lz+ph+18, 0]) marco_alt();
+    translate([35, -(ven_z-b)+136, 0]) marco_ven();
+    for (i=[0:3]) translate([110+(i%2)*36, (i<2 ? 0 : 88), 0]) x_hoja(i%2);
+}
+else if (pieza=="hojas") {    // ROJO. 2 paneles de puerta, planos
+    for (i=[0,1]) translate([i*36, 0, 0]) panel_hoja();
 }
 else if (pieza=="vista") {
     color([0.95,0.95,0.93]) for (k=[-1:1]) rotate(k*paso) seg_b();
     color([0.15,0.15,0.15]) translate([0,0,piso]) rotate(-25) rotate_extrude(angle=50, $fn=400) for (d=[-10,10]) translate([R+d-1,0]) square([2,3]);
     color([0.62,0.1,0.12]) cuerpo();
     color([0.97,0.97,0.97]) en_anillo() { techo_local(); marcos_local(); }
+    en_anillo() for (m=[0,1]) mirror([m,0,0]) { color([0.62,0.1,0.12]) hoja_puesta(true, false); color([0.97,0.97,0.97]) hoja_puesta(false, true); }
 }
