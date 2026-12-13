@@ -89,5 +89,5 @@ La vía mide **67,9 cm de diámetro exterior** (26,75 pulgadas), no 72 cm. Radio
 | `pin.stl` | — | 2 pines para fijarlo a los enchufes del segmento |
 
 - Los marcos se calzan a presión con pestañas en agujeros del cuerpo (una gota de pegamento si quedan sueltos).
-- La ventana grande va hacia **afuera** del árbol. Puerta: 58 × 90 mm libres sobre las bandas.
-- Puertas (bisagra a presión): a cada hoja se le calza una X blanca por cada cara. Para colgarla: apoya la bolita inferior en el hueco esférico del taco de abajo, con la hoja algo inclinada hacia adelante; luego empuja la parte de arriba hacia el muro, bajo el soporte superior, hasta que la bolita haga *click* en su hueco. La hoja gira libremente; un pequeño tope en el piso le impide cerrarse sobre la vía (llega a ~83° desde el muro). Para sacarla, tira de la parte de arriba hacia afuera.
+- La ventana grande va hacia **afuera** del árbol. Puerta: vano de 70 × 90 mm; con las hojas abiertas quedan 58 mm libres para el tren.
+- Puertas (bisagra a presión, escondida en el vano): a cada hoja se le calza una X blanca por cada cara. Para colgarla: apoya la bolita inferior en el hueco del piso, en la esquina del vano, con la hoja algo inclinada hacia afuera; luego empuja la parte de arriba hacia adentro, bajo el dintel, hasta que la bolita haga *click* en su hueco (entra por una ranurita en el marco blanco). La hoja gira entre ~85° y ~96° del muro: el canto del vano la frena al abrir y un botoncito en el piso no la deja cerrarse sobre la vía. Para sacarla, tira de la parte de arriba hacia afuera.

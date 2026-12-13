@@ -25,7 +25,7 @@ zk   = Hw + (W/2-xk)*tan(a1); // altura del quiebre
 Hp   = zk + xk*tan(a2);       // cumbrera (cara de abajo)
 base_h  = 5;
 hueco   = 18.5;               // medio ancho libre sobre la vía a la altura del zócalo
-pw   = 58;  ph = 90;          // puerta: ancho y alto libre (sobre las bandas)
+pw   = 70;  ph = 90;          // puerta: ancho y alto del vano (las hojas abiertas dejan 58 libres)
 ven_w = 38; ven_h = 30; ven_z = 30;   // ventana lateral grande, muro EXTERIOR
 lw = 14; lh = 22; lz = 108;   // ventanita del altillo (arco) en ambos frentes
 dx   = -2;
@@ -50,6 +50,7 @@ pegs_ven    = [[-(ven_w/2+b/2), ven_z+ven_h/2], [ven_w/2+b/2, ven_z+ven_h/2]];  
 
 // ---------- CUERPO (rojo) ----------
 module cuerpo_local() {
+    for (m=[0,1]) mirror([m,0,0]) bisagras();   // botón de tope (después de cortar el vano)
     difference() {
         union() {
             difference() {
@@ -59,7 +60,6 @@ module cuerpo_local() {
                 for (sx=[-1,1]) for (y=[-L/2+6 : 7 : L/2-5]) translate([sx*W/2, y, base_h+2]) rotate(45) translate([-0.7,-0.7,0]) cube([1.4,1.4,Hw-base_h-4]);
             }
             translate([-W/2, -L/2, 0]) cube([W, L, base_h]);
-            for (m=[0,1]) mirror([m,0,0]) bisagras();
         }
         for (m=[0,1]) mirror([m,0,0]) agujeros_bisagra();
         for (s=[-1,1]) translate([0, s*L/2, 0]) rotate([90,0,0]) linear_extrude(4*t, center=true) { puerta2d(); altillo2d(); }
@@ -75,33 +75,35 @@ module agujero(frente) {   // cuadrado, hacia adentro del muro
     translate([-a/2, frente ? 0 : -(peg_l+0.6), -a/2]) cube([a, peg_l+0.6, a]);
 }
 
-// ---------- PUERTAS ABIERTAS HACIA AFUERA (bisagra de bolita a presión) ----------
-// Cada hoja = panel ROJO + X BLANCA en cada cara. En los extremos del canto de la bisagra
-// tiene dos medias esferas: la de abajo se apoya en una cavidad del taco inferior; la de
-// arriba entra a presión ("click") por una ranura del soporte superior hasta su cavidad.
-// La hoja gira; un tope en el taco inferior no la deja cerrarse sobre la vía.
-abre  = 70;                    // ángulo de reposo dibujado (0 = pegada al muro, 180 = cerrada)
-hx    = pw/2 + b + 5.5;        // eje de la bisagra (x)
-hy    = -L/2 - 5;              // eje de la bisagra (y), delante del muro
+// ---------- PUERTAS DENTRO DEL MARCO (bisagra de bolita escondida en el muro) ----------
+// Cada hoja = panel ROJO + X BLANCA en cada cara. El canto de la bisagra es redondo y
+// termina en dos medias esferas: la de abajo se apoya en una cavidad del piso, dentro del
+// vano; la de arriba entra a presión ("click") desde adelante por una ranura bajo el dintel.
+// La hoja gira: el canto del vano la detiene al abrir (~85°) y un botoncito en el piso
+// no la deja cerrarse sobre la vía (~96°).
+abre  = 90;                    // ángulo de reposo dibujado (0 = pegada al muro, 180 = cerrada)
+hx    = pw/2 - 3.6;            // eje de la bisagra (x), dentro del vano
+hy    = -L/2 + 2;              // eje de la bisagra (y), dentro del espesor del muro
 hz0   = base_h + 0.5;          // base de la hoja
-hoja_w = 30; hoja_h = 80; hoja_e = 2.4;   // panel (X = ancho desde el eje, Y = alto, Z = espesor)
+z_sop = ph;                    // cara de abajo del dintel
+hoja_w = 34; hoja_h = z_sop - 0.4 - hz0; hoja_e = 2.4;   // panel (X = ancho desde el eje, Y = alto, Z = espesor)
 rb    = 1.6;                   // radio de la bolita (eje en Z = rb dentro de la pieza plana)
 rc    = 1.8;                   // radio de la cavidad
 click = 0.6;                   // profundidad de la ranura de entrada (menor que la bolita: hace "click")
-sop_e = 3;                     // espesor del soporte superior
-z_sop = hz0 + hoja_h + 0.4;    // cara de abajo del soporte superior
 e_x   = 1.6;                   // espesor de la X blanca
+tope  = [hx - 3.2, hy - 1.05];  // botón que impide cerrar
 module bisagras() {
-    translate([hx-5, hy-9, 0]) cube([10, -L/2-(hy-9)+0.01, base_h]);                 // taco inferior
-    translate([hx+7*cos(-105), hy+7*sin(-105), base_h-0.01]) cylinder(d=2.6, h=3, $fn=16);   // tope (cerrar)
-    translate([hx-4, hy-5, z_sop]) cube([8, -L/2-(hy-5)+0.01, sop_e]);              // soporte superior
+    translate([tope[0], tope[1], base_h-0.01]) cylinder(r=0.9, h=1.5, $fn=16);
 }
 module agujeros_bisagra() {
     translate([hx, hy, hz0]) sphere(r=rc, $fn=32);
     translate([hx, hy, hz0+hoja_h]) sphere(r=rc, $fn=32);
-    // ranura de entrada (desde adelante) bajo el soporte superior, con boca achaflanada
-    translate([hx-(rb+0.2), hy-10, z_sop-0.01]) cube([2*(rb+0.2), 10, click+0.01]);
-    translate([hx, hy-5, z_sop]) rotate([0,90,0]) linear_extrude(2*(rb+0.2), center=true) polygon([[0.01,0],[-1.2,0],[0.01,-1.2]]);
+    // ranura de entrada (desde adelante) bajo el dintel, con boca achaflanada
+    translate([hx-(rb+0.2), -L/2-1, z_sop-0.01]) cube([2*(rb+0.2), hy+L/2+1, click+0.01]);
+    translate([hx, -L/2, z_sop]) rotate([0,90,0]) linear_extrude(2*(rb+0.2), center=true) polygon([[0.01,-0.01],[-1.0,-0.01],[0.01,1.0]]);
+}
+module ranuras_marco2d() {   // la misma ranura, en el marco blanco del frente
+    for (sx=[-1,1]) translate([sx*hx-(rb+0.2), ph-0.01]) square([2*(rb+0.2), click+0.01]);
 }
 pegs_x = [[hoja_w*0.4, 6], [hoja_w*0.8, hoja_h-6], [hoja_w*0.8, 6], [hoja_w*0.4, hoja_h-6]];
 module panel_hoja() {   // plano, para imprimir tal cual
@@ -149,7 +151,7 @@ module con_pestanas(pegs) {
     for (p=pegs) translate([p[0], p[1], e_m]) translate([-peg/2,-peg/2,0]) cube([peg, peg, peg_l]);
 }
 // piezas planas (para imprimir): XY = plano del frente, Z = hacia el muro
-module fachada_frente() { con_pestanas(pegs_frente) marco_puerta2d(); }
+module fachada_frente() { con_pestanas(pegs_frente) difference() { marco_puerta2d(); ranuras_marco2d(); } }
 module fachada_tras()   { con_pestanas(pegs_tras) marco_puerta2d(); }
 module marco_alt()      { con_pestanas(pegs_alt) marco_altillo2d(); }
 module marco_ven()      { con_pestanas(pegs_ven) difference() { translate([0, ven_z+ven_h/2]) square([ven_w+2*b, ven_h+2*b], center=true);
@@ -208,10 +210,10 @@ else if (pieza=="techo") translate([0, -z_alero-60, L/2+vuelo_l]) rotate([-90,0,
 else if (pieza=="marcos") {   // BLANCO. Cara vista abajo (en la cama), pestañas hacia arriba
     fachada_frente();
     translate([0, -lz+ph+18, 0]) marco_alt();
-    translate([70, 0, 0]) fachada_tras();
-    translate([70, -lz+ph+18, 0]) marco_alt();
-    translate([35, -(ven_z-b)+136, 0]) marco_ven();
-    for (i=[0:3]) translate([110+(i%2)*36, (i<2 ? 0 : 88), 0]) x_hoja(i%2);
+    translate([82, 0, 0]) fachada_tras();
+    translate([82, -lz+ph+18, 0]) marco_alt();
+    translate([41, -(ven_z-b)+136, 0]) marco_ven();
+    for (i=[0:3]) translate([126+(i%2)*38, (i<2 ? 0 : 92), 0]) x_hoja(i%2);
 }
 else if (pieza=="hojas") {    // ROJO. 2 hojas de puerta, planas
     for (i=[0,1]) translate([i*40, 0, 0]) panel_hoja();
