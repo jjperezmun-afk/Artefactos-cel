@@ -5,7 +5,7 @@
 //    pieza = "marcos"  → BLANCO. Fachada delantera (marco + puertas abiertas en X),
 //                        trasera (marco simple) y marcos de ventanas. Planas, cara vista
 //                        hacia la cama; se calzan con pestañas en agujeros del cuerpo.
-//    pieza = "hojas"   → ROJO.   2 hojas de puerta (planas). Cuelgan de las bisagras abiertas hacia afuera.
+//    pieza = "hojas"   → ROJO.   2 hojas de puerta (planas), con bisagra de bolita a presión.
 //    pieza = "vista"   → montaje de referencia sobre el anillo
 //  Se fija al anillo con 2 pines sueltos (pin.stl) en los enchufes de un segmento.
 // =====================================================================
@@ -75,49 +75,50 @@ module agujero(frente) {   // cuadrado, hacia adentro del muro
     translate([-a/2, frente ? 0 : -(peg_l+0.6), -a/2]) cube([a, peg_l+0.6, a]);
 }
 
-// ---------- PUERTAS ABIERTAS HACIA AFUERA ----------
-// Cada hoja = panel ROJO + X BLANCA en cada cara. Se cuelga así (sin quitar el techo):
-//   1) se apoya la espiga de abajo de la hoja en el agujero del taco inferior (la hoja cabe
-//      bajo el taco superior), 2) se mete un PERNO suelto desde arriba por el taco superior
-//      hasta el nudillo de la hoja. Las espigas son cuadradas: la hoja queda fija abierta.
-abre  = 70;                    // ángulo de la hoja respecto de la pared (0 = pegada al muro)
+// ---------- PUERTAS ABIERTAS HACIA AFUERA (bisagra de bolita a presión) ----------
+// Cada hoja = panel ROJO + X BLANCA en cada cara. En los extremos del canto de la bisagra
+// tiene dos medias esferas: la de abajo se apoya en una cavidad del taco inferior; la de
+// arriba entra a presión ("click") por una ranura del soporte superior hasta su cavidad.
+// La hoja gira; un tope en el taco inferior no la deja cerrarse sobre la vía.
+abre  = 70;                    // ángulo de reposo dibujado (0 = pegada al muro, 180 = cerrada)
 hx    = pw/2 + b + 5.5;        // eje de la bisagra (x)
 hy    = -L/2 - 5;              // eje de la bisagra (y), delante del muro
 hz0   = base_h + 0.5;          // base de la hoja
 hoja_w = 30; hoja_h = 80; hoja_e = 2.4;   // panel (X = ancho desde el eje, Y = alto, Z = espesor)
-nk    = 7;                     // espesor del nudillo y de la espiga (eje de la bisagra en Z = nk/2)
-esp_w = 3.2; esp_b = 3;        // espiga inferior: ancho (X) y largo
-pern  = 3.0;                   // perno suelto (sección)
-nud_l = 10;                    // largo del canal del nudillo superior
-z_bis_t = hz0 + hoja_h + 4;    // base del taco superior: deja 4 mm para entrar la hoja levantada
-tac   = 10;                    // lado de los tacos
+rb    = 1.6;                   // radio de la bolita (eje en Z = rb dentro de la pieza plana)
+rc    = 1.8;                   // radio de la cavidad
+click = 0.6;                   // profundidad de la ranura de entrada (menor que la bolita: hace "click")
+sop_e = 3;                     // espesor del soporte superior
+z_sop = hz0 + hoja_h + 0.4;    // cara de abajo del soporte superior
 e_x   = 1.6;                   // espesor de la X blanca
-perno_l = 6 + 4 + 7;           // taco + hueco + dentro del nudillo
-module taco(z0, h) { translate([hx-tac/2, hy-tac/2, z0]) cube([tac, -L/2-(hy-tac/2)+0.01, h]); }
-module bisagras() { taco(0, base_h); taco(z_bis_t, 6); }
+module bisagras() {
+    translate([hx-5, hy-9, 0]) cube([10, -L/2-(hy-9)+0.01, base_h]);                 // taco inferior
+    translate([hx+7*cos(-105), hy+7*sin(-105), base_h-0.01]) cylinder(d=2.6, h=3, $fn=16);   // tope (cerrar)
+    translate([hx-4, hy-5, z_sop]) cube([8, -L/2-(hy-5)+0.01, sop_e]);              // soporte superior
+}
 module agujeros_bisagra() {
-    translate([hx, hy, base_h-esp_b-0.6]) rotate(-abre) translate([-(esp_w/2+peg_h), -(nk/2+peg_h), 0]) cube([esp_w+2*peg_h, nk+2*peg_h, esp_b+1]);
-    translate([hx, hy, z_bis_t-1]) rotate(-abre) translate([-(pern/2+peg_h), -(pern/2+peg_h), 0]) cube([pern+2*peg_h, pern+2*peg_h, 9]);
+    translate([hx, hy, hz0]) sphere(r=rc, $fn=32);
+    translate([hx, hy, hz0+hoja_h]) sphere(r=rc, $fn=32);
+    // ranura de entrada (desde adelante) bajo el soporte superior, con boca achaflanada
+    translate([hx-(rb+0.2), hy-10, z_sop-0.01]) cube([2*(rb+0.2), 10, click+0.01]);
+    translate([hx, hy-5, z_sop]) rotate([0,90,0]) linear_extrude(2*(rb+0.2), center=true) polygon([[0.01,0],[-1.2,0],[0.01,-1.2]]);
 }
 pegs_x = [[hoja_w*0.4, 6], [hoja_w*0.8, hoja_h-6], [hoja_w*0.8, 6], [hoja_w*0.4, hoja_h-6]];
 module panel_hoja() {   // plano, para imprimir tal cual
     difference() {
         union() {
-            translate([-1.5, 0, 0]) cube([hoja_w+1.5, hoja_h, hoja_e]);
-            translate([-esp_w/2, -esp_b, 0]) cube([esp_w, esp_b+0.01, nk]);                 // espiga inferior
-            translate([-esp_w/2, -0.01, 0]) cube([esp_w, 6, nk]);                           // refuerzo de la espiga
-            translate([-3.5, hoja_h-nud_l-2, 0]) cube([7, nud_l+2, nk]);                    // nudillo superior
+            hull() {   // canto redondo de la bisagra + panel
+                translate([0, 0, rb]) rotate([-90,0,0]) cylinder(r=rb, h=hoja_h, $fn=24);
+                cube([1, hoja_h, hoja_e]);
+            }
+            cube([hoja_w, hoja_h, hoja_e]);
+            for (yy=[0, hoja_h]) translate([0, yy, rb]) sphere(r=rb, $fn=24);   // bolitas
         }
-        translate([-(pern/2+peg_h), hoja_h-nud_l, nk/2-(pern/2+peg_h)]) cube([pern+2*peg_h, nud_l+1, pern+2*peg_h]);   // canal del perno
         for (p=pegs_x) translate([p[0], p[1], -1]) translate([-(peg/2+peg_h), -(peg/2+peg_h), 0]) cube([peg+2*peg_h, peg+2*peg_h, hoja_e+2]);
     }
 }
-module perno() {   // perno suelto con cabeza (se imprime acostado)
-    cube([perno_l, pern, pern]);
-    translate([-2, -1.5, 0]) cube([2, pern+3, pern]);
-}
 module x_hoja(lado=0) {  // X blanca, plana; pestañas hacia +Z. lado 0/1: una para cada cara
-    x0 = 5.5; x1 = hoja_w - b/2; z0 = b/2; z1 = hoja_h - b/2; zm = hoja_h/2;
+    x0 = rb + 0.4 + b/2; x1 = hoja_w - b/2; z0 = b/2; z1 = hoja_h - b/2; zm = hoja_h/2;
     linear_extrude(e_x) {
         barra([x0,z0],[x1,z0]); barra([x0,z1],[x1,z1]); barra([x0,zm],[x1,zm]);
         barra([x0,z0],[x0,z1]); barra([x1,z0],[x1,z1]);
@@ -125,13 +126,12 @@ module x_hoja(lado=0) {  // X blanca, plana; pestañas hacia +Z. lado 0/1: una p
     }
     for (p=[pegs_x[2*lado], pegs_x[2*lado+1]]) translate([p[0]-peg/2, p[1]-peg/2, e_x]) cube([peg, peg, hoja_e-0.3]);
 }
-module hoja_puesta(con_panel=true, con_x=true, con_perno=false) {   // hoja derecha (la izquierda es su espejo)
-    d = [cos(abre), -sin(abre)]; n = [-sin(abre), -cos(abre)];
-    multmatrix([[d[0],0,n[0],hx],[d[1],0,n[1],hy],[0,1,0,hz0],[0,0,0,1]]) translate([0,0,-nk/2]) {
+module hoja_puesta(con_panel=true, con_x=true, ang=abre) {   // hoja derecha (la izquierda es su espejo)
+    d = [cos(ang), -sin(ang)]; n = [-sin(ang), -cos(ang)];
+    multmatrix([[d[0],0,n[0],hx],[d[1],0,n[1],hy],[0,1,0,hz0],[0,0,0,1]]) translate([0,0,-rb]) {
         if (con_panel) panel_hoja();
         if (con_x) { translate([0,0,hoja_e+e_x]) mirror([0,0,1]) x_hoja(0); translate([0,0,-e_x]) x_hoja(1); }
     }
-    if (con_perno) translate([hx, hy, z_bis_t+6]) rotate(-abre) rotate([0,90,0]) translate([0,-pern/2,-pern/2]) perno();
 }
 
 // ---------- MARCOS (blanco), en el plano (x, z) del frente; +Y = hacia el muro ----------
@@ -213,14 +213,13 @@ else if (pieza=="marcos") {   // BLANCO. Cara vista abajo (en la cama), pestaña
     translate([35, -(ven_z-b)+136, 0]) marco_ven();
     for (i=[0:3]) translate([110+(i%2)*36, (i<2 ? 0 : 88), 0]) x_hoja(i%2);
 }
-else if (pieza=="hojas") {    // ROJO. 2 paneles de puerta (planos) + 2 pernos
+else if (pieza=="hojas") {    // ROJO. 2 hojas de puerta, planas
     for (i=[0,1]) translate([i*40, 0, 0]) panel_hoja();
-    for (i=[0,1]) translate([80, 10+i*10, 0]) perno();
 }
 else if (pieza=="vista") {
     color([0.95,0.95,0.93]) for (k=[-1:1]) rotate(k*paso) seg_b();
     color([0.15,0.15,0.15]) translate([0,0,piso]) rotate(-25) rotate_extrude(angle=50, $fn=400) for (d=[-10,10]) translate([R+d-1,0]) square([2,3]);
     color([0.62,0.1,0.12]) cuerpo();
     color([0.97,0.97,0.97]) en_anillo() { techo_local(); marcos_local(); }
-    en_anillo() for (m=[0,1]) mirror([m,0,0]) { color([0.62,0.1,0.12]) hoja_puesta(true, false, true); color([0.97,0.97,0.97]) hoja_puesta(false, true); }
+    en_anillo() for (m=[0,1]) mirror([m,0,0]) { color([0.62,0.1,0.12]) hoja_puesta(true, false); color([0.97,0.97,0.97]) hoja_puesta(false, true); }
 }
