@@ -65,3 +65,15 @@ La vía mide **67,9 cm de diámetro exterior** (26,75 pulgadas), no 72 cm. Radio
 - **Reimprimir:** 6 `seg_a.stl` + 6 `seg_b.stl` (v2), `tunel_piedra.stl` y `deco_puente.stl` (dependen del radio).
 - **Sin cambios:** pines, muñeco de nieve y cartel.
 - Montaje: igual que antes. Primero los A sobre los brazos (se meten desde el lado del tronco y se empujan hacia afuera hasta el tope); después se bajan los B entre ellos.
+
+## Cabaña alpina (reemplaza al túnel de piedra) — `cabana_tunel.scad`
+
+| Archivo | Cantidad | Notas |
+|---|---|---|
+| `cabana_muros.stl` | 1 | Color de los muros (ej. café). Parada, base en la cama, sin soportes |
+| `cabana_techo.stl` | 1 | Color del techo (ej. rojo). Tal como va puesto, aleros en la cama, sin soportes |
+| `pin.stl` | 2 | Fijan la cabaña a los 2 enchufes del segmento |
+
+- Va centrada sobre cualquier segmento (A o B); la ventana grande mira hacia **afuera** del árbol.
+- El techo se apoya sobre los frentes y lo centran dos costillas interiores: se saca levantándolo.
+- Puerta: 58 mm de ancho y 92 mm de alto libre sobre las bandas.
