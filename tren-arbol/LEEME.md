@@ -94,13 +94,13 @@ La vía mide **67,9 cm de diámetro exterior** (26,75 pulgadas), no 72 cm. Radio
 
 ## Familia en el vagón (opción 4: todos con gorro de Santa)
 
-Archivos: `familia_vagon.scad` (base y vista), `gen/gen_personas.py` (Juan José y Loreto esculpidos: cara con ojos, cejas, nariz, sonrisa y orejas; pelo con mechones; barba corta; chaleco con friso de rombos; manos; gorro con borde de piel y bufanda) y `gen/gen_perros.py` (adapta los modelos de perros del usuario: orienta, escala, quita la argolla de llavero, agrega gorro de Santa, placa y hueco).
+Archivos: `familia_vagon.scad` (base y vista), `gen/gen_kawaii.py` (Juan José y Loreto en estilo kawaii, tomando como guía de estilo un modelo del usuario: cabeza grande, ojos de disco con ranura, nariz de bolita, sonrisa grabada, orejas en C, pelo en mechones con líneas, gorro de Santa con punta doblada, bufanda) y `gen/gen_perros.py` (adapta los modelos de perros del usuario: orienta, escala, quita la argolla de llavero, agrega gorro de Santa, placa y hueco).
 Vagón: interior 96 × 23 mm, pared 18 mm.
 
 | Archivo | Cómo imprimir |
 |---|---|
-| `familia_base.stl` | Plano, tal como sale. Entra a presión en el vagón (0,3 mm de juego por lado); trae las 4 espigas y las tarimas de los perros |
-| `familia_juanjo.stl`, `familia_loreto.stl` | Sentados, cojín en la cama. Soportes tipo árbol (barbilla, borde y punta del gorro, brazos). Capa 0,08 mm para que se lea la cara |
+| `familia_base.stl` | Plano, tal como sale. Entra a presión en el vagón (0,3 mm de juego por lado); trae las 4 espigas y las tarimas (5 mm) que suben a todos para que las caras asomen sobre la pared |
+| `familia_juanjo.stl`, `familia_loreto.stl` | Sentados, base en la cama. Soportes tipo árbol (barbilla, banda y punta del gorro, brazos). Capa 0,08–0,12 mm |
 | `familia_benjamin.stl`, `familia_federico.stl` | De pie sobre su placa. Soportes tipo árbol (barbilla, gorro, cola) |
 
 - Orden (de atrás hacia adelante): Juan José, Loreto, Benjamín, Federico. Todos miran hacia adelante.

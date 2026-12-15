@@ -15,7 +15,7 @@ cortar_pared = false;       // en la vista: quita la pared lateral del vagón pa
 vag_l = 96; vag_a = 23; vag_h = 18;   // interior del vagón
 holg  = 0.3;                          // juego por lado del inserto
 base_e = 3;                           // espesor de la placa
-tarima = 5;                           // alto de la tarima de los perros
+tarima = 5;                           // alto de las tarimas (perros y, en el estilo 4, también personas)
 esp = 4; esp_l = 2.5; esp_j = 0.2;    // espiga cuadrada (en la base) y juego del hueco de cada figura
 pos = [-38, -16, 8, 35.5];             // X de cada figura: Juanjo atrás, Loreto, Benjamín, Federico adelante
 $fn = 28;
@@ -186,18 +186,19 @@ module base() {
     difference() {
         union() {
             translate([0,0,base_e/2]) linear_extrude(base_e, center=true) offset(r=1.5) square([bl-3, ba-3], center=true);
+            if (estilo==4) for (i=[0,1]) translate([pos[i], 0, 0]) linear_extrude(base_e+tarima) offset(r=1.5) translate([-5.5+1.5, -6+1.5]) square([16-3, 12-3]);
             translate([pos[2], 0, 0]) tarima_oval(placa_ben);
             translate([pos[3], 0, 0]) tarima_oval(placa_fed);
         }
         translate([0,0,-0.01]) linear_extrude(0.6) mirror([1,0,0]) text("2026", size=6, halign="center", valign="center");
     }
-    for (i=[0:3]) translate([pos[i], 0, i<2 ? base_e : base_e+tarima]) espiga();
+    for (i=[0:3]) translate([pos[i], 0, (i<2 && estilo!=4) ? base_e : base_e+tarima]) espiga();
 }
 module perro_stl(n) { import(str("stl/familia_", n, ".stl")); }
 module figuras() {
     if (estilo==4) {   // figuras detalladas (gen/gen_personas.py) y perros adaptados (gen/gen_perros.py)
-        translate([pos[0],0,base_e]) c([0.93,0.80,0.70]) import("stl/familia_juanjo.stl");
-        translate([pos[1],0,base_e]) c([0.93,0.80,0.70]) import("stl/familia_loreto.stl");
+        translate([pos[0],0,base_e+tarima]) c([0.93,0.80,0.70]) import("stl/familia_juanjo.stl");
+        translate([pos[1],0,base_e+tarima]) c([0.93,0.80,0.70]) import("stl/familia_loreto.stl");
         translate([pos[2],0,base_e+tarima]) c(blanco) perro_stl("benjamin");
         translate([pos[3],0,base_e+tarima]) c(blanco) perro_stl("federico");
     } else {
