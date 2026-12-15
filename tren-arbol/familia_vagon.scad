@@ -17,7 +17,7 @@ holg  = 0.3;                          // juego por lado del inserto
 base_e = 3;                           // espesor de la placa
 tarima = 5;                           // alto de la tarima de los perros
 esp = 4; esp_l = 2.5; esp_j = 0.2;    // espiga cuadrada (en la base) y juego del hueco de cada figura
-pos = [-37, -14, 8, 35.5];             // X de cada figura: Juanjo atrás, Loreto, Benjamín, Federico adelante
+pos = [-38, -16, 8, 35.5];             // X de cada figura: Juanjo atrás, Loreto, Benjamín, Federico adelante
 $fn = 28;
 
 // colores de la vista (lo que se pintaría)
@@ -195,20 +195,23 @@ module base() {
 }
 module perro_stl(n) { import(str("stl/familia_", n, ".stl")); }
 module figuras() {
-    translate([pos[0],0,base_e]) persona(1.0, true);
-    translate([pos[1],0,base_e]) persona(0.92, false);
-    if (estilo==4) {
+    if (estilo==4) {   // figuras detalladas (gen/gen_personas.py) y perros adaptados (gen/gen_perros.py)
+        translate([pos[0],0,base_e]) c([0.93,0.80,0.70]) import("stl/familia_juanjo.stl");
+        translate([pos[1],0,base_e]) c([0.93,0.80,0.70]) import("stl/familia_loreto.stl");
         translate([pos[2],0,base_e+tarima]) c(blanco) perro_stl("benjamin");
         translate([pos[3],0,base_e+tarima]) c(blanco) perro_stl("federico");
     } else {
+        translate([pos[0],0,base_e]) persona(1.0, true);
+        translate([pos[1],0,base_e]) persona(0.92, false);
         translate([pos[2],0,base_e+tarima]) benjamin();
         translate([pos[3],0,base_e+tarima]) federico();
     }
 }
 
 if (pieza=="base") base();
-else if (pieza=="juanjo")   persona_pieza(1.0, true);
-else if (pieza=="loreto")   persona_pieza(0.92, false);
+// (estilo 1-3) figuras simples; las detalladas salen de gen/gen_personas.py
+else if (pieza=="juanjo_simple") persona_pieza(1.0, true);
+else if (pieza=="loreto_simple") persona_pieza(0.92, false);
 else if (pieza=="vista") {
     color([0.85,0.85,0.82]) base();
     figuras();
