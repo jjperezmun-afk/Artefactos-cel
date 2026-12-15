@@ -91,3 +91,19 @@ La vía mide **67,9 cm de diámetro exterior** (26,75 pulgadas), no 72 cm. Radio
 - Los marcos se calzan a presión con pestañas en agujeros del cuerpo (una gota de pegamento si quedan sueltos).
 - La ventana grande va hacia **afuera** del árbol. Puerta: vano de 70 × 90 mm; con las hojas abiertas quedan 58 mm libres para el tren.
 - Puertas (bisagra a presión, escondida en el vano): a cada hoja se le calza una X blanca por cada cara. Para colgarla: apoya la bolita inferior en el hueco del piso, en la esquina del vano, con la hoja algo inclinada hacia afuera; luego empuja la parte de arriba hacia adentro, bajo el dintel, hasta que la bolita haga *click* en su hueco (entra por una ranurita en el marco blanco). La hoja gira entre ~85° y ~96° del muro: el canto del vano la frena al abrir y un botoncito en el piso no la deja cerrarse sobre la vía. Para sacarla, tira de la parte de arriba hacia afuera.
+
+## Familia en el vagón (opción 4: todos con gorro de Santa)
+
+Archivos: `familia_vagon.scad` (base y personas) y `gen/gen_perros.py` (adapta los modelos de perros del usuario: orienta, escala, quita la argolla de llavero, agrega gorro de Santa, placa y hueco).
+Vagón: interior 96 × 23 mm, pared 18 mm.
+
+| Archivo | Cómo imprimir |
+|---|---|
+| `familia_base.stl` | Plano, tal como sale. Entra a presión en el vagón (0,3 mm de juego por lado); trae las 4 espigas y las tarimas de los perros |
+| `familia_juanjo.stl`, `familia_loreto.stl` | De pie, base en la cama. Soportes tipo árbol solo para el ala del gorro y el pompón |
+| `familia_benjamin.stl`, `familia_federico.stl` | De pie sobre su placa. Soportes tipo árbol (barbilla, gorro, cola) |
+
+- Orden (de atrás hacia adelante): Juan José, Loreto, Benjamín, Federico. Todos miran hacia adelante.
+- Cada figura tiene un hueco cuadrado abajo y se enchufa en su espiga de la base. Si queda suelta, una gota de pegamento.
+- Mejor con capa de 0,08–0,12 mm. Pinta las figuras antes de enchufarlas. Ojos y boca van pintados: a este tamaño la boquilla no los marca.
+- Guía de pintura: Juan José, pelo castaño oscuro y barba corta; Loreto, pelo castaño claro; Benjamín, todo blanco con nariz negra; Federico, blanco con orejas y ojo derecho negros. Gorros rojos con borde y pompón blancos.

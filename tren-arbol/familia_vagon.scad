@@ -6,17 +6,18 @@
 //    pieza = "juanjo" | "loreto" | "benjamin" | "federico" → cada figura, con espiga abajo
 //    pieza = "vista"    → conjunto pintado dentro de un vagón de referencia
 //  estilo = 1 gorros de Santa · 2 gorros de lana + bufandas · 3 mezcla (Santa, cintillo de reno, duende)
+//  estilo = 4 (ELEGIDO) todos con gorro de Santa; perros = modelos del usuario adaptados (gen/gen_perros.py)
 // =====================================================================
 pieza  = "vista";
-estilo = 1;
+estilo = 4;
 cortar_pared = false;       // en la vista: quita la pared lateral del vagón para ver el interior
 
 vag_l = 96; vag_a = 23; vag_h = 18;   // interior del vagón
 holg  = 0.3;                          // juego por lado del inserto
 base_e = 3;                           // espesor de la placa
-tarima = 8;                           // alto de la tarima de los perros
-esp = 4; esp_l = 2.6; esp_j = 0.2;    // espiga cuadrada de cada figura y juego
-pos = [-35, -11, 13, 35];             // X de cada figura: Juanjo atrás, Loreto, Benjamín, Federico adelante
+tarima = 5;                           // alto de la tarima de los perros
+esp = 4; esp_l = 2.5; esp_j = 0.2;    // espiga cuadrada (en la base) y juego del hueco de cada figura
+pos = [-37, -14, 8, 35.5];             // X de cada figura: Juanjo atrás, Loreto, Benjamín, Federico adelante
 $fn = 28;
 
 // colores de la vista (lo que se pintaría)
@@ -28,7 +29,8 @@ module c(col) { if (pieza=="vista") color(col) children(); else children(); }
 
 // ---------- piezas comunes ----------
 module plano_abajo() { intersection() { children(); translate([-60,-60,0]) cube([120,120,120]); } }
-module espiga() { translate([-esp/2,-esp/2,-esp_l]) cube([esp, esp, esp_l+0.5]); }
+module hueco_espiga() { translate([-(esp/2+esp_j), -(esp/2+esp_j), -0.01]) cube([esp+2*esp_j, esp+2*esp_j, esp_l+0.3]); }
+module espiga() { hull() { translate([-esp/2,-esp/2,0]) cube([esp, esp, esp_l-0.6]); translate([-esp/2+0.5,-esp/2+0.5,0]) cube([esp-1, esp-1, esp_l]); } }
 module elip(p, r, s=[1,1,1]) { translate(p) scale(s) sphere(r=r); }
 module tubo(p0, p1, r0, r1) { hull() { translate(p0) sphere(r=r0); translate(p1) sphere(r=r1); } }
 
@@ -71,7 +73,8 @@ module persona(k, hombre) {
     col_pelo = hombre ? c_pelo_j : c_pelo_l;
     ropa = (estilo==2) ? (hombre ? verde : rojo) : (hombre ? gris : [0.55,0.58,0.62]);
     plano_abajo() translate([0,0,-1]) {
-        // piernas sentadas (quedan dentro del vagón)
+        // piernas sentadas y asiento macizo (quedan dentro del vagón)
+        c(azul) translate([-6*s, -5.5*s, 0]) cube([15*s, 11*s, 3]);
         c(azul) for (y=[-1,1]) tubo([-3*s, y*3.8*s, 3.8], [8.5*s, y*3.8*s, 3.8], 3.6*s, 3.2*s);
         // torso y hombros
         c(ropa) hull() {
@@ -119,9 +122,10 @@ module persona(k, hombre) {
         if (estilo==1) { gorro_santa(hc+[-0.3*s,0,0.6*s], r); bufanda(21*s, 3.6*s, hombre ? verde : rojo); }
         if (estilo==2) { gorro_lana(hc+[-0.3*s,0,0.5*s], r, hombre ? rojo : verde); bufanda(21*s, 3.6*s, hombre ? rojo : blanco); }
         if (estilo==3) { if (hombre) gorro_santa(hc+[-0.3*s,0,0.6*s], r); else cintillo_reno(hc+[-0.4*s,0,0.4*s], r); }
+        if (estilo==4) { gorro_santa(hc+[-0.3*s,0,0.6*s], r); bufanda(21*s, 3.6*s, hombre ? verde : rojo); }
     }
-    espiga();
 }
+module persona_pieza(k, hombre) { difference() { persona(k, hombre); hueco_espiga(); } }
 
 // ---------- perros ----------
 module rizos(centro, rad, n, rb) {   // bolitas repartidas sobre un casquete (esfera de Fibonacci)
@@ -148,7 +152,6 @@ module benjamin() {   // poodle caniche blanco, sentado
         if (estilo==2) gorro_lana(hc+[-0.6,0,1.4], 4.4, verde);
         if (estilo==3) gorro_duende(hc+[-0.6,0,1.4], 4.4);
     }
-    espiga();
 }
 module federico() {   // quiltro tipo parson russell: blanco, orejas y ojo derecho negros, barbita
     hc = [1, 0, 19];
@@ -172,34 +175,40 @@ module federico() {   // quiltro tipo parson russell: blanco, orejas y ojo derec
         if (estilo==2) c(verde) translate([0,0,14.6]) rotate_extrude($fn=24) translate([3.2,0]) circle(r=0.8,$fn=10);
         if (estilo==3) gorro_santa(hc+[-0.6,0,0.8], 4.3, -2.5);
     }
-    espiga();
 }
 
 // ---------- base a presión ----------
+// placas ovaladas bajo los perros (deben coincidir con gen/gen_perros.py): semiejes x, y
+placa_ben = [9.0, 5.7]; placa_fed = [8.4, 7.0];
 bl = vag_l - 2*holg; ba = vag_a - 2*holg;
+module tarima_oval(se) { scale([se[0]+0.8, se[1]+0.8, 1]) cylinder(r=1, h=base_e+tarima, $fn=64); }
 module base() {
     difference() {
         union() {
             translate([0,0,base_e/2]) linear_extrude(base_e, center=true) offset(r=1.5) square([bl-3, ba-3], center=true);
-            for (i=[2,3]) translate([pos[i], 0, 0]) hull() for (dx=[-1,1], dy=[-1,1]) translate([dx*5.5, dy*7.5, 0]) cylinder(r=2, h=base_e+tarima);
+            translate([pos[2], 0, 0]) tarima_oval(placa_ben);
+            translate([pos[3], 0, 0]) tarima_oval(placa_fed);
         }
-        for (i=[0:3]) translate([pos[i], 0, (i<2 ? base_e : base_e+tarima) - esp_l - 0.3])
-            translate([-(esp/2+esp_j), -(esp/2+esp_j), 0]) cube([esp+2*esp_j, esp+2*esp_j, 20]);
-        translate([0,0,-0.01]) linear_extrude(0.6) text("2026", size=6, halign="center", valign="center");
+        translate([0,0,-0.01]) linear_extrude(0.6) mirror([1,0,0]) text("2026", size=6, halign="center", valign="center");
     }
+    for (i=[0:3]) translate([pos[i], 0, i<2 ? base_e : base_e+tarima]) espiga();
 }
+module perro_stl(n) { import(str("stl/familia_", n, ".stl")); }
 module figuras() {
     translate([pos[0],0,base_e]) persona(1.0, true);
     translate([pos[1],0,base_e]) persona(0.92, false);
-    translate([pos[2],0,base_e+tarima]) benjamin();
-    translate([pos[3],0,base_e+tarima]) federico();
+    if (estilo==4) {
+        translate([pos[2],0,base_e+tarima]) c(blanco) perro_stl("benjamin");
+        translate([pos[3],0,base_e+tarima]) c(blanco) perro_stl("federico");
+    } else {
+        translate([pos[2],0,base_e+tarima]) benjamin();
+        translate([pos[3],0,base_e+tarima]) federico();
+    }
 }
 
 if (pieza=="base") base();
-else if (pieza=="juanjo")   translate([0,0,esp_l]) persona(1.0, true);
-else if (pieza=="loreto")   translate([0,0,esp_l]) persona(0.92, false);
-else if (pieza=="benjamin") translate([0,0,esp_l]) benjamin();
-else if (pieza=="federico") translate([0,0,esp_l]) federico();
+else if (pieza=="juanjo")   persona_pieza(1.0, true);
+else if (pieza=="loreto")   persona_pieza(0.92, false);
 else if (pieza=="vista") {
     color([0.85,0.85,0.82]) base();
     figuras();
